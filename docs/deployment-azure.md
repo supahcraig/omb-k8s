@@ -91,6 +91,10 @@ tags = {
 
 ## 4. Run Terraform
 
+> **Shortcut:** from the repo root, `make up CLOUD=azure` runs steps 4–7 in one
+> command (Terraform apply, credentials, Helm install, print addresses). The
+> manual steps below do the same thing. See the README for the other targets.
+
 ```bash
 # Still inside terraform/azure/
 terraform init

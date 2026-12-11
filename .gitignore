@@ -78,6 +78,7 @@ Thumbs.db
 *.pfx
 kubeconfig
 kubeconfig.*
+gke_gcloud_auth_plugin_cache
 my-values.yaml
 *-values.local.yaml
 

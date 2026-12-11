@@ -74,6 +74,10 @@ target_cidr   = "172.16.0.0/16"
 
 ## 4. Run Terraform
 
+> **Shortcut:** from the repo root, `make up CLOUD=aws` runs steps 4–7 in one
+> command (Terraform apply, credentials, Helm install, print addresses). The
+> manual steps below do the same thing. See the README for the other targets.
+
 ```bash
 # Still inside terraform/aws/
 terraform init
