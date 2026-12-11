@@ -1,15 +1,23 @@
 import { useEffect, useState } from 'react'
 import { getSettings, updateSettings, testConnection } from '../api.js'
 import { useSettings } from '../context/SettingsContext.jsx'
+import { addBrokers } from '../lib/brokerListUtils.js'
 
-function ChipInput({ values, onChange, placeholder }) {
+export function ChipInput({ values, onChange, placeholder }) {
   const [inputVal, setInputVal] = useState('')
 
   function commit(raw) {
-    const v = raw.trim()
-    if (!v) return
-    onChange([...values, v])
+    const next = addBrokers(values, raw)
+    if (next.length !== values.length) onChange(next)
     setInputVal('')
+  }
+
+  // A pasted list ("a:9092,b:9092,c:9092") becomes one chip per broker.
+  function handlePaste(e) {
+    const pasted = e.clipboardData.getData('text')
+    if (!/[\s,]/.test(pasted.trim())) return
+    e.preventDefault()
+    commit(inputVal + pasted)
   }
 
   function handleKeyDown(e) {
@@ -31,6 +39,7 @@ function ChipInput({ values, onChange, placeholder }) {
         value={inputVal}
         onChange={e => setInputVal(e.target.value)}
         onKeyDown={handleKeyDown}
+        onPaste={handlePaste}
         onBlur={() => commit(inputVal)}
         placeholder={values.length === 0 ? (placeholder || 'hostname:9092, press Enter') : ''}
       />
@@ -167,7 +176,7 @@ function ClusterTab({ initial, onChange }) {
           onChange={setBrokers}
           placeholder="hostname:9092 — press Enter or comma to add"
         />
-        <span className="form-hint">Add each broker address individually.</span>
+        <span className="form-hint">Type an address and press Enter, or paste a comma-separated list.</span>
       </div>
 
       <Toggle checked={tlsEnabled} onChange={setTlsEnabled} label="TLS" />
