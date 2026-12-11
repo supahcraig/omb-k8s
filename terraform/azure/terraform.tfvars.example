@@ -17,6 +17,16 @@ location = "eastus"
 vnet_address_space    = ["10.2.0.0/22"]
 subnet_address_prefix = "10.2.0.0/22"
 
+# Optional: pin the benchmark-worker nodes to one availability zone ("1", "2" or
+# "3"). Set it to the brokers' zone so benchmark traffic stays in one zone.
+# Zone numbers are per-subscription: "1" in your subscription is not necessarily
+# the same physical zone as "1" in the Redpanda subscription.
+# worker_zone = "1"
+
+# Optional: upper bound for the benchmark-worker node pool (default 20).
+# One OMB worker runs per node, so this caps the worker count in the UI.
+# worker_max_nodes = 40
+
 # Resource ID of the Redpanda/Kafka VNet to peer with.
 # For BYOC: obtain from the Redpanda Cloud BYOC UI (Networking tab).
 # Format: /subscriptions/<sub-id>/resourceGroups/<rg>/providers/Microsoft.Network/virtualNetworks/<vnet>

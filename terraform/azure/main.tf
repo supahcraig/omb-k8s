@@ -78,7 +78,7 @@ resource "azurerm_kubernetes_cluster" "main" {
 }
 
 # ── Benchmark-worker node pool ────────────────────────────────────────────────
-# Standard_D16s_v3 (16 vCPU / 64 GB), autoscales 0–20.
+# Standard_D16s_v3 (16 vCPU / 64 GB), autoscales 0–worker_max_nodes.
 # Tainted dedicated=benchmark:NoSchedule so only omb-worker pods land here.
 
 resource "azurerm_kubernetes_cluster_node_pool" "benchmark_workers" {
@@ -86,10 +86,14 @@ resource "azurerm_kubernetes_cluster_node_pool" "benchmark_workers" {
   kubernetes_cluster_id = azurerm_kubernetes_cluster.main.id
   vm_size               = "Standard_D16s_v3"
   min_count             = 0
-  max_count             = 20
+  max_count             = var.worker_max_nodes
   node_count            = 2
   enable_auto_scaling   = true
   vnet_subnet_id        = azurerm_subnet.aks.id
+
+  # The workers can be pinned to one zone, to be next to the brokers they load
+  # and avoid cross-zone traffic charges. Default: no zone pinning.
+  zones = var.worker_zone == null ? null : [var.worker_zone]
 
   node_labels = {
     "node-pool" = "worker"

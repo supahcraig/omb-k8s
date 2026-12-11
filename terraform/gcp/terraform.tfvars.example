@@ -10,6 +10,14 @@ region = "us-central1"
 # a regional cluster multiplies node count by the number of zones (3x by default).
 zone = "us-central1-a"
 
+# Optional: zone for the benchmark-worker nodes, in the same region. Set it to
+# the brokers' zone so benchmark traffic stays in one zone. Default: zone above.
+# worker_zone = "us-central1-c"
+
+# Optional: upper bound for the benchmark-worker node pool (default 20).
+# One OMB worker runs per node, so this caps the worker count in the UI.
+# worker_max_nodes = 40
+
 # Short descriptive name. Used as prefix for all resource names.
 # Optional: leave commented out to auto-generate a unique name like "omb-relaxed-lemur".
 # cluster_name = "omb-acme-20240101"

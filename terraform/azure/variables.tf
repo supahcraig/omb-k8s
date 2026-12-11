@@ -26,6 +26,18 @@ variable "subnet_address_prefix" {
   default     = "10.2.0.0/22"
 }
 
+variable "worker_zone" {
+  description = "Availability zone number (\"1\", \"2\" or \"3\") for the benchmark-worker nodes. Defaults to no zone pinning. Set it to the brokers' zone to keep benchmark traffic in one zone."
+  type        = string
+  default     = null
+}
+
+variable "worker_max_nodes" {
+  description = "Upper bound for the benchmark-worker node pool autoscaler. One OMB worker pod runs per node, so this caps the worker count in the UI."
+  type        = number
+  default     = 20
+}
+
 variable "target_vnet_id" {
   description = "Resource ID of the target Redpanda/Kafka VNet to peer with; leave empty to skip peering"
   type        = string

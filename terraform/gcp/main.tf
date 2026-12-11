@@ -61,7 +61,7 @@ resource "google_container_node_pool" "control_plane" {
 }
 
 # ── Benchmark-worker node pool ────────────────────────────────────────────────
-# n2-standard-16 (16 vCPU / 64 GB), autoscales 0–20.
+# n2-standard-16 (16 vCPU / 64 GB), autoscales 0–worker_max_nodes.
 # Tainted dedicated=benchmark:NoSchedule — toleration must use NoSchedule (camelCase).
 
 resource "google_container_node_pool" "benchmark_workers" {

@@ -107,9 +107,17 @@ resource "aws_eks_node_group" "control_plane" {
 }
 
 # ── Benchmark-worker node pool ────────────────────────────────────────────────
-# m5.4xlarge (16 vCPU / 64 GB), autoscales 0–20.
+# m5.4xlarge (16 vCPU / 64 GB), autoscales 0–worker_max_nodes.
 # Tainted dedicated=benchmark:NoSchedule so only omb-worker pods land here.
 # Port 9080 SG attached for worker-to-worker communication.
+
+locals {
+  # The workers can be pinned to one AZ, to be next to the brokers they load
+  # and avoid cross-AZ traffic charges. Default: spread across every AZ.
+  worker_subnet_ids = var.worker_zone == null ? aws_subnet.private[*].id : [
+    for s in aws_subnet.private : s.id if s.availability_zone == var.worker_zone
+  ]
+}
 
 resource "aws_launch_template" "benchmark_workers" {
   name_prefix   = "${local.cluster_name}-benchmark-workers-"
@@ -136,7 +144,7 @@ resource "aws_eks_node_group" "benchmark_workers" {
   cluster_name    = aws_eks_cluster.main.name
   node_group_name = "${local.cluster_name}-benchmark-workers"
   node_role_arn   = aws_iam_role.node_group.arn
-  subnet_ids      = aws_subnet.private[*].id
+  subnet_ids      = local.worker_subnet_ids
 
   launch_template {
     id      = aws_launch_template.benchmark_workers.id
@@ -146,7 +154,7 @@ resource "aws_eks_node_group" "benchmark_workers" {
   scaling_config {
     desired_size = 2
     min_size     = 0
-    max_size     = 20
+    max_size     = var.worker_max_nodes
   }
 
   update_config {
@@ -177,6 +185,11 @@ resource "aws_eks_node_group" "benchmark_workers" {
 
   lifecycle {
     ignore_changes = [scaling_config[0].desired_size]
+
+    precondition {
+      condition     = var.worker_zone == null || contains(var.availability_zones, coalesce(var.worker_zone, "unset"))
+      error_message = "worker_zone must be one of availability_zones."
+    }
   }
 }
 

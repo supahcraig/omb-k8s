@@ -22,6 +22,14 @@ vpc_cidr = "10.0.0.0/16"
 # At least two AZs in the same region. EKS requires multi-AZ for the control plane.
 availability_zones = ["us-east-1a", "us-east-1b"]
 
+# Optional: pin the benchmark-worker nodes to one of the AZs above. Set it to the
+# brokers' AZ so benchmark traffic stays in one zone. Default: spread across all.
+# worker_zone = "us-east-1a"
+
+# Optional: upper bound for the benchmark-worker node group (default 20).
+# One OMB worker runs per node, so this caps the worker count in the UI.
+# worker_max_nodes = 40
+
 # VPC ID of the Redpanda/Kafka cluster you will benchmark.
 # For BYOC: copy this from the Redpanda Cloud BYOC UI (Networking tab).
 # For self-hosted: the VPC ID where your brokers run.
