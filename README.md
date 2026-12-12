@@ -28,6 +28,31 @@ Cloud credentials configured for your target cloud.
 
 ## Deployment
 
+### Quick start (any cloud)
+
+After creating `terraform/<cloud>/terraform.tfvars` from the example file, one
+command provisions the cluster, fetches credentials, installs the chart and
+prints the UI and Grafana addresses:
+
+```bash
+make up CLOUD=gcp        # or aws, azure
+```
+
+| Command | What it does |
+|---------|--------------|
+| `make up` | `infra` + `kubeconfig` + `deploy` + `urls` |
+| `make deploy` | Install or upgrade the chart. Safe to re-run: keeps the worker count, the scrape config and the addresses allowed to reach the UI |
+| `make refresh` | Restart the control plane so it pulls the newest image |
+| `make allow-me` | Allow your current public IP to reach the UI (after changing networks) |
+| `make urls` / `make status` | Print the UI and Grafana addresses / show nodes, pods and services |
+| `make env` | Print the `export KUBECONFIG=...` line for your own shell |
+| `make down` | Uninstall the chart, wait for load balancers to be released, then `terraform destroy` (asks for the cluster name first) |
+
+Every target takes `CLOUD=aws|azure|gcp` (default `gcp`) and uses the kubeconfig
+at `terraform/<cloud>/kubeconfig`, so it never touches the cluster your
+`~/.kube/config` points at. Pass `TFVARS=<file>` to use a tfvars file kept
+elsewhere. The targets wrap the manual steps below, which still work.
+
 ### AWS (EKS)
 
 ```bash
@@ -168,6 +193,8 @@ Do not change worker instance types or JVM settings to increase throughput.
 The correct response to needing more throughput is more worker pods.
 
 ## Tearing Down
+
+`make down CLOUD=<cloud>` runs the sequence below in the right order. By hand:
 
 ```bash
 # Uninstall the Helm release first and wait ~2 minutes for AWS/GCP/Azure

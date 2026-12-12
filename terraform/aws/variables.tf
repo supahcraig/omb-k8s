@@ -20,6 +20,18 @@ variable "availability_zones" {
   type        = list(string)
 }
 
+variable "worker_zone" {
+  description = "Availability zone for the benchmark-worker nodes; must be one of availability_zones. Defaults to all of them. Set it to the brokers' zone to keep benchmark traffic in one AZ."
+  type        = string
+  default     = null
+}
+
+variable "worker_max_nodes" {
+  description = "Upper bound for the benchmark-worker node group autoscaler. One OMB worker pod runs per node, so this caps the worker count in the UI."
+  type        = number
+  default     = 20
+}
+
 variable "target_vpc_id" {
   description = "VPC ID of the Redpanda/Kafka cluster to peer with; leave empty to skip peering"
   type        = string
