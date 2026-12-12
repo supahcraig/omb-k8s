@@ -13,6 +13,8 @@ RELEASE   ?= omb
 TFVARS    ?=
 # Optional: extra comma-separated CIDRs allowed to reach the UI.
 ALLOW     ?=
+# Optional, for `make down` in scripts: the cluster name, to skip both confirmation prompts.
+CONFIRM   ?=
 
 ifeq ($(filter $(CLOUD),aws azure gcp),)
 $(error CLOUD must be aws, azure or gcp (got "$(CLOUD)"))
@@ -117,9 +119,21 @@ env: ## Print the export line that points your own shell's kubectl at this clust
 	@echo 'export KUBECONFIG=$(KUBECONFIG)'
 
 down: ## DESTROY everything: uninstall the chart, then terraform destroy
-	@echo "This destroys the $(CLOUD) cluster '$$($(TF) output -raw cluster_name)' and ALL run history on it."
-	@$(STRICT); read -r -p "Type the cluster name to continue: " ans; \
-	  [ "$$ans" = "$$($(TF) output -raw cluster_name)" ] || { echo "Aborted."; exit 1; }
+	@$(STRICT); name="$$($(TF) output -raw cluster_name 2>/dev/null || true)"; \
+	  [[ "$$name" =~ ^[A-Za-z0-9._-]+$$ ]] || name=""; \
+	  if [ -z "$$name" ]; then \
+	    echo "The $(CLOUD) cluster is already gone. Terraform still tracks these leftovers:"; \
+	    $(TF) state list | sed 's/^/  /'; \
+	    name=destroy; \
+	    prompt="Type 'destroy' to remove them: "; \
+	  else \
+	    echo "This destroys the $(CLOUD) cluster '$$name' and ALL run history on it."; \
+	    prompt="Type the cluster name ($$name) to continue: "; \
+	  fi; \
+	  if [ "$(CONFIRM)" != "$$name" ]; then \
+	    read -r -p "$$prompt" ans; \
+	    [ "$$ans" = "$$name" ] || { echo "Aborted."; exit 1; }; \
+	  fi
 	@if kubectl get nodes >/dev/null 2>&1; then \
 	  helm uninstall $(RELEASE) -n $(NAMESPACE) --wait --timeout 10m || true; \
 	  $(KUBECTL) delete pvc --all --wait=true --timeout=300s || true; \
@@ -132,5 +146,5 @@ down: ## DESTROY everything: uninstall the chart, then terraform destroy
 	else \
 	  echo "Cluster not reachable; skipping the chart uninstall."; \
 	fi
-	$(TF) destroy $(TF_VAR_FILE)
+	$(TF) destroy $(TF_VAR_FILE) $(if $(CONFIRM),-auto-approve,)
 	@rm -f "$(KUBECONFIG)"
