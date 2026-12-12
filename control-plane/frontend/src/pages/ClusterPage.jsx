@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { listPods, getPodLogs, restartPod, createWorkerPool, scaleWorkerPool, releaseWorkerPool } from '../api.js'
 import { useWorker } from '../context/WorkerContext.jsx'
+import { workerZones } from '../lib/clusterUtils.js'
 
 const GROUPS = [
   { label: 'Control Plane',  match: n => n.startsWith('omb-control-plane') },
@@ -349,6 +350,8 @@ export default function ClusterPage() {
     fetchLogs(selectedPod.name, selectedContainer, t)
   }
 
+  const zones = workerZones(pods)
+
   return (
     <div>
       <div className="page-header">
@@ -363,6 +366,13 @@ export default function ClusterPage() {
 
       {podsError && <div className="alert alert-error">{podsError}</div>}
 
+      {zones.length > 1 && (
+        <div className="alert alert-warning">
+          Workers are spread across {zones.length} zones ({zones.join(', ')}). Latency results will
+          include cross-zone traffic. Set <code>worker_zone</code> in the Terraform tfvars to pin them to one zone.
+        </div>
+      )}
+
       <div className="card">
         <table className="data-table">
           <thead>
@@ -373,18 +383,19 @@ export default function ClusterPage() {
               <th className="num">Restarts</th>
               <th>Age</th>
               <th>Node</th>
+              <th>Zone</th>
               <th></th>
             </tr>
           </thead>
           <tbody>
             {podsLoading && pods.length === 0 ? (
-              <tr><td colSpan={7} className="text-muted" style={{ textAlign: 'center', padding: '20px 0' }}>Loading pods…</td></tr>
+              <tr><td colSpan={8} className="text-muted" style={{ textAlign: 'center', padding: '20px 0' }}>Loading pods…</td></tr>
             ) : pods.length === 0 ? (
-              <tr><td colSpan={7} className="text-muted" style={{ textAlign: 'center', padding: '20px 0' }}>No pods found</td></tr>
+              <tr><td colSpan={8} className="text-muted" style={{ textAlign: 'center', padding: '20px 0' }}>No pods found</td></tr>
             ) : groupPods(pods).map(group => (
               <>
                 <tr key={`group-${group.label}`}>
-                  <td colSpan={7} style={{
+                  <td colSpan={8} style={{
                     background: 'var(--color-surface)',
                     color: 'var(--color-text-muted)',
                     fontSize: 10,
@@ -422,6 +433,7 @@ export default function ClusterPage() {
                     <td className="num">{pod.restarts > 0 ? <span style={{ color: '#f59e0b' }}>{pod.restarts}</span> : pod.restarts}</td>
                     <td>{pod.age}</td>
                     <td className="text-muted text-small" style={{ fontFamily: 'monospace', fontSize: 11 }}>{pod.node}</td>
+                    <td className="text-small" style={{ fontFamily: 'monospace', fontSize: 11 }}>{pod.zone || '—'}</td>
                     <td onClick={e => e.stopPropagation()} style={{ textAlign: 'right', paddingRight: 8 }}>
                       <button
                         className="btn btn-secondary btn-sm"
