@@ -12,6 +12,7 @@ from kubernetes import client as k8s_client
 
 from config import settings
 from services.k8s_client import load_incluster_once, run_sync
+from services.node_zones import fetch_node_zones
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -54,6 +55,8 @@ async def list_pods():
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))
 
+    node_zones = await fetch_node_zones(core_api)
+
     import re
     worker_re = re.compile(r"^omb-worker-\d+$")
 
@@ -84,6 +87,7 @@ async def list_pods():
             "restarts": restarts,
             "age": _age(pod.metadata.creation_timestamp),
             "node": (pod.spec.node_name or "—").split(".")[0],
+            "zone": node_zones.get(pod.spec.node_name),
             "containers": containers,
             "image_hash": image_hash,
             "image_ref": image_ref,
