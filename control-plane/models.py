@@ -34,6 +34,12 @@ class Run(Base):
     sweep_params = Column(Text, nullable=True)  # stored as JSON text
     error_message = Column(Text, nullable=True)
     worker_pool_id = Column(String, nullable=True)  # FK to worker_pools.id; null = default pool
+    # The cluster this run benchmarks. target_name is a snapshot taken at
+    # creation so history reads correctly after a rename or delete; target_id
+    # is not FK-constrained for the same reason. Both null on runs that
+    # predate targets.
+    target_id = Column(Integer, nullable=True)
+    target_name = Column(String, nullable=True)
 
     metrics = relationship(
         "Metrics",
@@ -124,6 +130,27 @@ class Sweep(Base):
     cooldown_seconds = Column(Integer, nullable=False, default=60)
     started_at = Column(DateTime, default=datetime.utcnow)
     completed_at = Column(DateTime, nullable=True)
+    # Same snapshot rule as Run.target_id / Run.target_name.
+    target_id = Column(Integer, nullable=True)
+    target_name = Column(String, nullable=True)
+
+
+class Target(Base):
+    """A cluster that can be benchmarked: how to connect to it and how to scrape it."""
+
+    __tablename__ = "targets"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    name = Column(String, nullable=False, unique=True)
+    # ClusterConfig as JSON, including sasl_password in plaintext (see CLAUDE.md).
+    cluster = Column(Text, nullable=False)
+    # Stored Prometheus config as JSON, or null. BYOC keeps the scrape YAML
+    # redacted with its password in a separate key; see routers/targets.py.
+    prometheus = Column(Text, nullable=True)
+    # JSON list of free-text zone names. Stored and displayed only.
+    zones = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 
 class Workload(Base):
