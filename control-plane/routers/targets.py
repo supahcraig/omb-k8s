@@ -2,7 +2,8 @@
 Targets router — the clusters that can be benchmarked.
 
 GET/POST /api/targets, GET/PUT/DELETE /api/targets/{id},
-POST /api/targets/{id}/test-connection.
+POST /api/targets/test-connection (unsaved form settings),
+POST /api/targets/{id}/test-connection (saved settings).
 
 A target holds how to connect to a cluster (ClusterConfig) and how to scrape
 its metrics (PrometheusConfig). Every run and sweep records which target it
@@ -22,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
 from models import Run, Sweep, Target
-from schemas import ClusterConfig, PrometheusConfig, RunStatus, TargetIn, TargetOut
+from schemas import ClusterConfig, ConnectionTestIn, PrometheusConfig, RunStatus, TargetIn, TargetOut
 from services import scrape_config
 from services.kafka_conn import kafka_client_kwargs
 from services.scrape_config import ScrapeConfigError, inject_scrape_password
@@ -335,15 +336,33 @@ def _new_producer(**kwargs):
     return AIOKafkaProducer(**kwargs)
 
 
+@router.post("/test-connection")
+async def test_unsaved_connection(body: ConnectionTestIn, db: AsyncSession = Depends(get_db)) -> dict:
+    """Test the cluster settings in the request, without saving anything.
+
+    This is the Test button on the target form. When editing, the form leaves
+    the password out unless it was changed, so ``target_id`` says whose saved
+    password to use.
+    """
+    stored = None
+    if body.target_id is not None:
+        stored = target_cluster(await get_target_or_404(db, body.target_id))
+    return await _probe_cluster(_merge_cluster(body.cluster.model_dump(), stored))
+
+
 @router.post("/{target_id}/test-connection")
 async def test_connection(target_id: int, db: AsyncSession = Depends(get_db)) -> dict:
-    """Test connectivity to this target's Kafka/Redpanda brokers.
-
-    Starts and immediately stops a producer with the target's saved cluster
-    settings. Returns ``{"success": bool, "message": str}``.
-    """
+    """Test connectivity to this target's brokers with its saved settings."""
     target = await get_target_or_404(db, target_id)
-    producer_kwargs = kafka_client_kwargs(target_cluster(target))
+    return await _probe_cluster(target_cluster(target))
+
+
+async def _probe_cluster(cluster: dict) -> dict:
+    """Start and immediately stop a producer with these cluster settings.
+
+    Returns ``{"success": bool, "message": str}``.
+    """
+    producer_kwargs = kafka_client_kwargs(cluster)
     if producer_kwargs is None:
         return {"success": False, "message": "bootstrap_servers is not configured."}
     bootstrap = producer_kwargs["bootstrap_servers"]

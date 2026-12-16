@@ -215,7 +215,7 @@ left sidebar, then **Add target**. Give it a name, then fill in the
 | SASL mechanism | SCRAM-SHA-256 for Redpanda Cloud. SCRAM-SHA-256, SCRAM-SHA-512, or PLAIN for self-managed. |
 | Username / Password | Your broker credentials. |
 
-Click **Save**, then use **Test connection** on the Targets list to confirm the brokers are reachable.
+Click **Test connection** to confirm the brokers are reachable (it tests what is in the form, before anything is saved), then **Save**.
 
 ---
 

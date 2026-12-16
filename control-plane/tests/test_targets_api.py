@@ -230,6 +230,63 @@ async def test_test_connection_uses_that_targets_cluster(client, make_target, mo
     assert seen[0]["security_protocol"] == "SASL_PLAINTEXT"
 
 
+def _fake_producers(monkeypatch):
+    """Replace the Kafka producer; returns the list of kwargs each one was built with."""
+    import routers.targets
+
+    seen = []
+
+    class FakeProducer:
+        def __init__(self, **kwargs):
+            seen.append(kwargs)
+
+        async def start(self):
+            return None
+
+        async def stop(self):
+            return None
+
+    monkeypatch.setattr(routers.targets, "_new_producer", lambda **kw: FakeProducer(**kw))
+    return seen
+
+
+@pytest.mark.asyncio
+async def test_unsaved_settings_can_be_tested_and_nothing_is_saved(client, monkeypatch):
+    seen = _fake_producers(monkeypatch)
+
+    resp = await client.post("/api/targets/test-connection", json={"cluster": cluster("new-broker:9092", **SASL)})
+
+    assert resp.status_code == 200
+    assert resp.json()["success"] is True
+    assert seen[0]["bootstrap_servers"] == "new-broker:9092"
+    assert seen[0]["sasl_plain_password"] == "s3cret"
+    assert (await client.get("/api/targets")).json() == []
+
+
+@pytest.mark.asyncio
+async def test_testing_an_edit_uses_the_form_settings_and_the_saved_password(client, make_target, monkeypatch):
+    seen = _fake_producers(monkeypatch)
+    alpha = await make_target("alpha", cluster=cluster("old-broker:9092", **SASL))
+    edited = cluster("moved-broker:9092", **{**SASL, "sasl_password": None})
+
+    resp = await client.post("/api/targets/test-connection", json={"cluster": edited, "target_id": alpha["id"]})
+
+    assert resp.json()["success"] is True
+    assert seen[0]["bootstrap_servers"] == "moved-broker:9092"
+    assert seen[0]["sasl_plain_password"] == "s3cret"
+    stored = (await client.get(f"/api/targets/{alpha['id']}")).json()
+    assert stored["cluster"]["bootstrap_servers"] == "old-broker:9092"
+
+
+@pytest.mark.asyncio
+async def test_testing_unsaved_settings_for_an_unknown_target_is_404(client, monkeypatch):
+    _fake_producers(monkeypatch)
+
+    resp = await client.post("/api/targets/test-connection", json={"cluster": cluster(), "target_id": 999})
+
+    assert resp.status_code == 404
+
+
 @pytest.mark.asyncio
 async def test_settings_only_holds_benchmark_behavior(client):
     got = await client.get("/api/settings")

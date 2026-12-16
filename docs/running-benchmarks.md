@@ -77,10 +77,11 @@ clusters vary.
 ```
 
 When SASL is enabled, choose the mechanism that matches your broker config
-(SCRAM-SHA-256, SCRAM-SHA-512, or PLAIN). Click **Save**.
+(SCRAM-SHA-256, SCRAM-SHA-512, or PLAIN).
 
-Back on the list, **Test connection** checks that the control plane can reach the
-target's brokers with the saved settings.
+**Test connection**, next to Save, checks that the control plane can reach the
+brokers with what is in the form right now, before anything is saved. Click
+**Save** when it passes. The same button on the list re-tests a saved target.
 
 **Editing and deleting.** Editing a target changes what future runs use. Past
 runs keep the target name they were created with, even after a rename or a

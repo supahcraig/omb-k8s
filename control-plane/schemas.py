@@ -240,6 +240,12 @@ class TargetIn(BaseModel):
     prometheus: Optional[PrometheusConfig] = None
 
 
+class ConnectionTestIn(BaseModel):
+    """Cluster settings to test before they are saved."""
+    cluster: ClusterConfig
+    target_id: Optional[int] = None  # when editing: whose saved password to fall back on
+
+
 class TargetOut(BaseModel):
     id: int
     name: str

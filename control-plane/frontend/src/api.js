@@ -34,6 +34,8 @@ export const createTarget = (body) => request('POST', '/targets', body)
 export const updateTarget = (id, body) => request('PUT', `/targets/${id}`, body)
 export const deleteTarget = (id) => request('DELETE', `/targets/${id}`)
 export const testTargetConnection = (id) => request('POST', `/targets/${id}/test-connection`)
+// Unsaved form settings: body is { cluster, target_id }, target_id null for a new target.
+export const testClusterConnection = (body) => request('POST', '/targets/test-connection', body)
 
 // Workloads
 export const listWorkloads = () => request('GET', '/workloads')

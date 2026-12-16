@@ -8,6 +8,7 @@ vi.mock('../../api.js', () => ({
   updateTarget: vi.fn(),
   deleteTarget: vi.fn(),
   testTargetConnection: vi.fn(),
+  testClusterConnection: vi.fn(),
 }))
 
 import * as api from '../../api.js'
@@ -92,6 +93,61 @@ describe('TargetsPage', () => {
 
     expect(await screen.findByText(/successfully connected/i)).toBeTruthy()
     expect(api.testTargetConnection).toHaveBeenCalledWith(1)
+  })
+
+  it('tests a new target from the form before it is saved', async () => {
+    api.testClusterConnection.mockResolvedValue({ success: true, message: 'Successfully connected to broker at g1:9092.' })
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /add target/i }))
+    const brokers = screen.getByPlaceholderText(/hostname:9092/i)
+    fireEvent.change(brokers, { target: { value: 'g1:9092' } })
+    fireEvent.keyDown(brokers, { key: 'Enter' })
+
+    fireEvent.click(screen.getByRole('button', { name: /^test connection/i }))
+
+    expect(await screen.findByText(/successfully connected to broker at g1:9092/i)).toBeTruthy()
+    const [body] = api.testClusterConnection.mock.calls[0]
+    expect(body.cluster.bootstrap_servers).toBe('g1:9092')
+    expect(body.target_id).toBe(null)
+    expect(api.createTarget).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: /^save/i })).toBeTruthy()
+  })
+
+  it('tests an edit with the form settings, naming the target for its saved password', async () => {
+    api.testClusterConnection.mockResolvedValue({ success: false, message: 'Could not reach broker at alpha-broker:9092.' })
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /edit alpha/i }))
+
+    fireEvent.click(screen.getByRole('button', { name: /^test connection/i }))
+
+    expect(await screen.findByText(/could not reach broker/i)).toBeTruthy()
+    const [body] = api.testClusterConnection.mock.calls[0]
+    expect(body.target_id).toBe(1)
+    expect(body.cluster.bootstrap_servers).toBe('alpha-broker:9092')
+    expect(api.updateTarget).not.toHaveBeenCalled()
+  })
+
+  it('drops the test result once the settings it was for are changed', async () => {
+    api.testClusterConnection.mockResolvedValue({ success: true, message: 'Successfully connected to broker at alpha-broker:9092.' })
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /edit alpha/i }))
+    fireEvent.click(screen.getByRole('button', { name: /^test connection/i }))
+    await screen.findByText(/successfully connected/i)
+
+    // Remove the broker chip: the settings are no longer the ones that were tested.
+    fireEvent.click(screen.getByRole('button', { name: '×' }))
+
+    await waitFor(() => expect(screen.queryByText(/successfully connected/i)).toBeNull())
+  })
+
+  it('asks for a broker before testing', async () => {
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /add target/i }))
+
+    fireEvent.click(screen.getByRole('button', { name: /^test connection/i }))
+
+    expect(await screen.findByText(/add at least one seed broker/i)).toBeTruthy()
+    expect(api.testClusterConnection).not.toHaveBeenCalled()
   })
 
   it('deletes after confirmation and shows why when the server refuses', async () => {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { addBrokers } from '../lib/brokerListUtils.js'
 import { parseZones } from '../lib/targetUtils.js'
 
@@ -265,7 +265,7 @@ function hasScrapeConfig(prometheus) {
   return !!(prometheus?.scrape_yaml || prometheus?.scrape_targets?.length)
 }
 
-export default function TargetForm({ initial, onSave, onCancel }) {
+export default function TargetForm({ initial, onSave, onTest, onCancel }) {
   const [name, setName] = useState(initial?.name || '')
   const [zones, setZones] = useState((initial?.zones || []).join(', '))
   const [cluster, setCluster] = useState(null)
@@ -273,6 +273,32 @@ export default function TargetForm({ initial, onSave, onCancel }) {
   const [activeTab, setActiveTab] = useState('cluster')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
+  const [testing, setTesting] = useState(false)
+  const [testResult, setTestResult] = useState(null) // { success, message }
+  const testedRef = useRef(null)                     // the cluster settings that result is for
+
+  // Tests what is in the form right now, saved or not.
+  async function handleTest() {
+    if (!cluster?.bootstrap_servers) { setError('Add at least one seed broker.'); setActiveTab('cluster'); return }
+    setTesting(true)
+    setError(null)
+    setTestResult(null)
+    testedRef.current = JSON.stringify(cluster)
+    try {
+      setTestResult(await onTest(cluster))
+    } catch (e) {
+      setTestResult({ success: false, message: e.message })
+    } finally {
+      setTesting(false)
+    }
+  }
+
+  // A result describes the settings that were tested; drop it once they change.
+  function handleClusterChange(next) {
+    const json = JSON.stringify(next)
+    if (testedRef.current !== null && testedRef.current !== json) setTestResult(null)
+    setCluster(next)
+  }
 
   async function handleSave() {
     if (!name.trim()) { setError('Give the target a name.'); return }
@@ -320,18 +346,28 @@ export default function TargetForm({ initial, onSave, onCancel }) {
 
       {/* Both sections stay mounted so switching tabs keeps what was typed. */}
       <div style={{ display: activeTab === 'cluster' ? 'block' : 'none' }}>
-        <ClusterSection initial={initial?.cluster} onChange={setCluster} />
+        <ClusterSection initial={initial?.cluster} onChange={handleClusterChange} />
       </div>
       <div style={{ display: activeTab === 'prometheus' ? 'block' : 'none' }}>
         <PrometheusSection initial={initial?.prometheus} onChange={setPrometheus} />
       </div>
 
       {error && <div className="alert alert-error mt-16">{error}</div>}
+      {testResult && (
+        <div className={`test-result ${testResult.success ? 'success' : 'error'} mt-16`} style={{ fontFamily: 'inherit' }}>
+          {testResult.message}
+        </div>
+      )}
 
       <div className="flex gap-8 mt-20">
         <button type="button" className="btn btn-primary" onClick={handleSave} disabled={saving}>
           {saving ? <><span className="spinner" /> Saving…</> : 'Save'}
         </button>
+        {onTest && (
+          <button type="button" className="btn btn-secondary" onClick={handleTest} disabled={testing || saving}>
+            {testing ? <><span className="spinner" /> Testing…</> : 'Test connection'}
+          </button>
+        )}
         <button type="button" className="btn btn-secondary" onClick={onCancel} disabled={saving}>
           Cancel
         </button>

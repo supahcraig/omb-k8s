@@ -158,7 +158,7 @@ with none, and a run cannot start until one exists.
 Open **Targets → Add target** after deployment. Give it a name, enter one or
 more broker addresses, then enable TLS and SASL as required by the cluster.
 Redpanda Cloud always requires both. Optionally add broker metrics endpoints on
-the Prometheus tab. Click **Save**, then **Test connection**.
+the Prometheus tab. Click **Test connection**, then **Save**.
 
 Add one target per cluster. Every run and sweep records the target it used, and
 with separate worker pools two runs can execute at the same time, one against

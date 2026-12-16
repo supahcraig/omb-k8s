@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { createTarget, updateTarget, deleteTarget, testTargetConnection } from '../api.js'
+import { createTarget, updateTarget, deleteTarget, testTargetConnection, testClusterConnection } from '../api.js'
 import { useSettings } from '../context/SettingsContext.jsx'
 import TargetForm from '../components/TargetForm.jsx'
 import { formatZones } from '../lib/targetUtils.js'
@@ -88,6 +88,7 @@ export default function TargetsPage() {
               key={editing === 'new' ? 'new' : editing.id}
               initial={editing === 'new' ? null : editing}
               onSave={handleSave}
+              onTest={cluster => testClusterConnection({ cluster, target_id: editing === 'new' ? null : editing.id })}
               onCancel={() => setEditing(null)}
             />
           </div>
