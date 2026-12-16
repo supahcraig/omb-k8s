@@ -15,12 +15,15 @@ from sqlalchemy.orm import selectinload
 
 from config import settings
 from database import AsyncSessionLocal, get_db
-from models import Metrics, Run, Sweep, WorkerPool
+from models import Metrics, Run, Sweep, Target, WorkerPool
+from routers.targets import resolve_target_for_new_run, target_cluster, target_prometheus
 from schemas import RunListItem, RunOut, RunStatus
 from services.k8s_resources import read_worker_resources
+from services.kafka_conn import kafka_client_kwargs
 from services.omb_runner import runner
 from services.prometheus_collector import collect_prometheus, probe_broker_prometheus
 from services.result_parser import parse_result_from_file, parse_result_from_logs
+from services.scrape_config import broker_scrape_targets
 from services.worker_pool_manager import claim_pool, release_pool
 
 logger = logging.getLogger(__name__)
@@ -38,6 +41,7 @@ class RunCreate(BaseModel):
     driver_content: str
     workload_content: str
     pool_id: str
+    target_id: Optional[int] = None  # may be omitted only when exactly one target exists
 
 
 # ---------------------------------------------------------------------------
@@ -67,6 +71,8 @@ async def list_runs(db: AsyncSession = Depends(get_db)):
                 completed_at=run.completed_at,
                 sweep_id=run.sweep_id,
                 sweep_name=sweep_name,
+                target_id=run.target_id,
+                target_name=run.target_name,
                 publish_rate_avg=m.publish_rate_avg if m else None,
                 publish_latency_avg=m.publish_latency_avg if m else None,
                 publish_latency_p99=m.publish_latency_p99 if m else None,
@@ -85,10 +91,13 @@ async def create_run(
     body: RunCreate,
     db: AsyncSession = Depends(get_db),
 ):
+    target = await resolve_target_for_new_run(db, body.target_id)
     run = Run(
         name=body.name,
         driver_config=body.driver_content,
         workload_config=body.workload_content,
+        target_id=target.id,
+        target_name=target.name,
         # status defaults to "pending" — transitions to "running" once pool is ready
         # and the k8s Job is created. This allows the HTTP response to return
         # immediately instead of blocking for up to 300s on pool provisioning.
@@ -143,6 +152,8 @@ async def get_timeline(db: AsyncSession = Depends(get_db)):
             "sweep_id": r.sweep_id,
             "sweep_params": r.sweep_params,
             "worker_pool_id": r.worker_pool_id,
+            "target_id": r.target_id,
+            "target_name": r.target_name,
         }
         for r in runs
     ]
@@ -188,6 +199,7 @@ async def get_concurrent_runs(run_id: int, db: AsyncSession = Depends(get_db)):
             "completed_at": r.completed_at,
             "workload_config": r.workload_config,
             "sweep_id": r.sweep_id,
+            "target_name": r.target_name,
         }
         for r in overlapping
     ]
@@ -238,32 +250,30 @@ async def get_run_results(run_id: int):
 
 
 # ---------------------------------------------------------------------------
-# Broker Prometheus probe helpers
+# The run's own target
 # ---------------------------------------------------------------------------
 
-import json as _json
-from models import Setting as _Setting
 
+async def _load_run_target(run_id: int) -> Optional[Target]:
+    """The target this run was created against, or None.
 
-async def _load_broker_targets() -> list:
-    """Return scrape targets from stored Prometheus settings, or [] if none."""
+    None when the run predates targets or its target has since been deleted.
+    Callers must then do nothing: falling back to some other target would
+    point cleanup or probing at the wrong cluster.
+    """
     async with AsyncSessionLocal() as db:
-        result = await db.execute(select(_Setting).where(_Setting.key == 'prometheus'))
-        row = result.scalars().first()
-        if not row:
-            return []
-        stored = _json.loads(row.value or '{}')
-        # self-hosted: comma-separated scrape_targets_str
-        scrape_str = stored.get('scrape_targets_str') or ''
-        if scrape_str:
-            return [t.strip() for t in scrape_str.split(',') if t.strip()]
-        # byoc: extract targets from scrape_yaml static_configs
-        scrape_yaml = stored.get('scrape_yaml') or ''
-        if scrape_yaml:
-            import re
-            targets = re.findall(r"['\"]([^'\"]+:\d+)['\"]", scrape_yaml)
-            return targets
+        run = await db.get(Run, run_id)
+        if run is None or run.target_id is None:
+            return None
+        return await db.get(Target, run.target_id)
+
+
+async def _load_broker_targets(run_id: int) -> list:
+    """Return the scrape targets of this run's target, or [] if none."""
+    target = await _load_run_target(run_id)
+    if target is None:
         return []
+    return broker_scrape_targets(target_prometheus(target))
 
 
 # ---------------------------------------------------------------------------
@@ -315,7 +325,7 @@ async def launch_run(
     )
 
     # Probe broker Prometheus endpoints (diagnostic logging only)
-    broker_targets = await _load_broker_targets()
+    broker_targets = await _load_broker_targets(run_id)
     if broker_targets:
         asyncio.create_task(probe_broker_prometheus(broker_targets))
     if await_finish:
@@ -375,56 +385,28 @@ async def _stop_all_workers(pool_id: str) -> None:
 # ---------------------------------------------------------------------------
 
 async def _delete_run_topics(run_id: int) -> None:
-    """Delete all Kafka topics created for run_id (prefix omb-r{run_id})."""
+    """Delete the Kafka topics created for run_id, on that run's own target.
+
+    Topics are named omb-r{run_id}-<random>-<n> (topicNamePrefix is set in
+    omb_runner). The trailing dash matters: without it run 2 would also
+    match, and delete, run 20's topics.
+    """
     try:
         from aiokafka.admin import AIOKafkaAdminClient  # noqa: PLC0415
     except ImportError:
         logger.debug("_delete_run_topics: aiokafka not available, skipping")
         return
 
-    from database import AsyncSessionLocal as _Session  # noqa: PLC0415
-    from models import Setting  # noqa: PLC0415
-
-    async with _Session() as db:
-        row = await db.get(Setting, "cluster")
-    if row is None:
-        return
-    import json as _json  # noqa: PLC0415
-    cluster = _json.loads(row.value)
-
-    bootstrap = cluster.get("bootstrap_servers", "").strip()
-    if not bootstrap:
+    target = await _load_run_target(run_id)
+    if target is None:
+        logger.info("_delete_run_topics: run %d has no target — leaving topics alone", run_id)
         return
 
-    kwargs: dict = {"bootstrap_servers": bootstrap}
+    kwargs = kafka_client_kwargs(target_cluster(target))
+    if kwargs is None:
+        return
 
-    tls_enabled = cluster.get("tls_enabled", False)
-    tls_skip_verify = cluster.get("tls_skip_verify", False)
-    tls_ca_cert = cluster.get("tls_ca_cert")
-    sasl_enabled = cluster.get("sasl_enabled", False)
-    sasl_mechanism = cluster.get("sasl_mechanism")
-    sasl_username = cluster.get("sasl_username")
-    sasl_password = cluster.get("sasl_password")
-
-    if tls_enabled:
-        import ssl  # noqa: PLC0415
-        ssl_ctx = ssl.create_default_context()
-        if tls_ca_cert:
-            ssl_ctx.load_verify_locations(cadata=tls_ca_cert)
-        if tls_skip_verify:
-            ssl_ctx.check_hostname = False
-            ssl_ctx.verify_mode = ssl.CERT_NONE
-        kwargs["ssl_context"] = ssl_ctx
-        kwargs["security_protocol"] = "SASL_SSL" if sasl_enabled else "SSL"
-    elif sasl_enabled:
-        kwargs["security_protocol"] = "SASL_PLAINTEXT"
-
-    if sasl_enabled and sasl_mechanism and sasl_username and sasl_password:
-        kwargs["sasl_mechanism"] = sasl_mechanism
-        kwargs["sasl_plain_username"] = sasl_username
-        kwargs["sasl_plain_password"] = sasl_password
-
-    prefix = f"omb-r{run_id}"
+    prefix = f"omb-r{run_id}-"
     admin = AIOKafkaAdminClient(**kwargs)
     try:
         await asyncio.wait_for(admin.start(), timeout=10.0)
@@ -432,7 +414,10 @@ async def _delete_run_topics(run_id: int) -> None:
         to_delete = [t for t in all_topics if t.startswith(prefix)]
         if to_delete:
             await admin.delete_topics(to_delete, timeout_ms=15000)
-            logger.info("_delete_run_topics: deleted %d topic(s) for run %d", len(to_delete), run_id)
+            logger.info(
+                "_delete_run_topics: deleted %d topic(s) for run %d on target %r",
+                len(to_delete), run_id, target.name,
+            )
         else:
             logger.debug("_delete_run_topics: no topics found for run %d", run_id)
     except Exception as exc:
