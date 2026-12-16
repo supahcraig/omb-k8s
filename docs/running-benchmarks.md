@@ -26,6 +26,7 @@ The control plane is a React SPA. A sticky left sidebar handles all navigation:
 │   Timeline          │
 ├─────────────────────┤
 │ Infrastructure      │
+│   Targets           │
 │   OMB Cluster       │
 │   Settings          │
 ├─────────────────────┤
@@ -40,19 +41,30 @@ count and readiness. You adjust worker count here without redeploying.
 
 ---
 
-## Section 1: Configuring cluster connectivity
+## Section 1: Adding a target
 
-Before running any benchmarks, tell omb-k8s how to reach the target cluster.
+A **target** is a cluster you benchmark: a name, how to connect to it, and
+optionally how to scrape its metrics. A new install has no targets, and a run
+cannot start until you add one. Add one target per cluster; you can keep as many
+as you like and choose between them on each run.
 
-Go to **Settings** (sidebar, Infrastructure group) → **Cluster Connectivity** tab.
+Go to **Targets** (sidebar, Infrastructure group) → **Add target**.
 
-Type each broker address and press Enter to add it as a chip. Enable TLS and SASL
-as required by your cluster. Redpanda Cloud always requires both; self-managed
+- **Name** is shown on every run and is the value of the `omb_target` label on
+  that cluster's metrics in Grafana.
+- **Zones** is optional free text (for example `us-east-1a, us-east-1b`). It is
+  for your reference only; nothing acts on it yet.
+
+On the **Cluster Connectivity** tab, type each broker address and press Enter to
+add it as a chip, or paste a comma-separated list. Enable TLS and SASL as
+required by your cluster. Redpanda Cloud always requires both; self-managed
 clusters vary.
 
 ```
 ┌──────────────────────────────────────────────────┐
-│ Cluster Connectivity                             │
+│ Name: [byoc-us-east-1      ] Zones: [us-east-1a] │
+│                                                  │
+│ Cluster Connectivity | Prometheus                │
 │                                                  │
 │ Seed Brokers                                     │
 │ [seed-1234.abc.fmc.ppd.cloud.redpanda.com:9092] │
@@ -65,8 +77,29 @@ clusters vary.
 ```
 
 When SASL is enabled, choose the mechanism that matches your broker config
-(SCRAM-SHA-256, SCRAM-SHA-512, or PLAIN). Click **Save**. The seed brokers
-will pre-fill the Driver form on the New Run page.
+(SCRAM-SHA-256, SCRAM-SHA-512, or PLAIN). Click **Save**.
+
+Back on the list, **Test connection** checks that the control plane can reach the
+target's brokers with the saved settings.
+
+**Editing and deleting.** Editing a target changes what future runs use. Past
+runs keep the target name they were created with, even after a rename or a
+delete. A target cannot be deleted while a pending or running run, or a running
+sweep, is using it.
+
+**Choosing a target for a run.** The New Run page has a **Target** picker at the
+top. It starts on the last target you used. The Driver form's connection settings
+(the collapsed *Common Config* section) are always built from the selected target
+and are rebuilt when you change the selection.
+
+> The generated driver YAML is what the benchmark actually connects with. If you
+> edit the connection settings in the Driver YAML box by hand, the run will go
+> where the YAML says, while topic cleanup and the Grafana label still follow the
+> selected target. Change the target instead of editing the brokers.
+
+**Benchmarking two clusters at once.** Create a second worker pool on the OMB
+Cluster page, then launch one run per target, each on its own pool. Each run
+cleans up only its own topics, on its own target.
 
 ---
 
@@ -187,9 +220,9 @@ Go to **Benchmark Runs → New Run**.
 
 | Field | Description |
 |-------|-------------|
-| Bootstrap servers | Pre-filled from Settings; override per-run if needed |
-| TLS | Pre-filled from Settings |
-| SASL / credentials | Pre-filled from Settings |
+| Bootstrap servers | From the selected target |
+| TLS | From the selected target |
+| SASL / credentials | From the selected target |
 | topicConfig | Java Properties format: `key=value` one per line. Example: `retention.ms=600000`. Leave blank unless you need to override topic defaults. |
 | Topics | Number of topics to create for the benchmark |
 | Partitions | Partition count per topic |
@@ -446,35 +479,41 @@ run against it or delete it from the Cluster page if it is no longer needed.
 
 ---
 
-## Section 7: Configuring Prometheus metrics
+## Section 7: Prometheus metrics
 
-
-Prometheus is deployed with omb-k8s. When enabled, it collects worker CPU and
-memory metrics every 15 seconds during runs — these power the per-pod charts on
-the Run Detail page.
-
-Go to **Settings → Prometheus** tab:
-
-```
-┌──────────────────────────────────────────────────────────┐
-│ Prometheus                                               │
-│                                                          │
-│ [✓] Enable metric collection                             │
-│                                                          │
-│ In-cluster URL (pre-configured):                         │
-│ http://omb-kube-prometheus-stack-prometheus.omb...       │
-└──────────────────────────────────────────────────────────┘
-```
-
-Enable the toggle. The in-cluster Prometheus URL is pre-configured and does not
-require manual entry.
-
-When enabled, the Worker CPU and Worker Memory charts on the Run Detail page show
-one line per pod (e.g., `worker-0`, `worker-1`, `worker-2`). This is useful for
-spotting uneven load distribution across workers.
+Prometheus is deployed with omb-k8s and needs no setup for worker metrics. It
+collects worker CPU, memory and network metrics every 15 seconds during runs;
+these power the per-pod charts on the Run Detail page, one line per pod (e.g.,
+`worker-0`, `worker-1`, `worker-2`). This is useful for spotting uneven load
+distribution across workers.
 
 If Prometheus is unreachable, the collector silently no-ops — runs complete
 normally but the per-pod charts will not have data.
+
+### Broker metrics, per target
+
+Broker metrics are optional and are set on each target: **Targets → Edit →
+Prometheus** tab.
+
+- **Scrape Targets** (self-hosted): the brokers' metrics addresses, comma-separated
+  (`broker-1:9644,broker-2:9644`). They are scraped on `/public_metrics`.
+- **Scrape Config YAML** (Redpanda Cloud / BYOC): paste the scrape job from the
+  Redpanda Cloud console, including its `basic_auth`. One job or a list of jobs.
+  Each `job_name` must be unique across all targets; a save that reuses another
+  target's job name is rejected.
+
+Every series scraped for a target carries the label `omb_target="<target name>"`.
+Renaming a target changes the label on new samples; samples already stored keep
+the old name.
+
+### Grafana
+
+The bundled **Redpanda Ops Dashboard** has a **Target** dropdown at the top. Pick
+one target to see only that cluster, or several to compare. *All* shows
+everything, including any series without the label.
+
+The **Grafana ↗** link on a run or sweep page opens the dashboard on that run's
+time range with its target already selected.
 
 ---
 
@@ -505,8 +544,8 @@ normally but the per-pod charts will not have data.
 Check the live log for the error. Most common causes:
 - **Stuck worker pod:** Go to **OMB Cluster**, find the pod with a red health dot,
   and click the restart button. After the pod recovers, retry the run.
-- **Bad seed broker address:** Verify the address in Settings → Cluster Connectivity
-  is reachable from the omb-k8s cluster (check VPC peering is active).
+- **Bad seed broker address:** Run **Test connection** on the Targets page and verify
+  the target's address is reachable from the omb-k8s cluster (check VPC peering is active).
 - **TLS/SASL misconfiguration:** A wrong mechanism or wrong credentials causes an
   immediate authentication failure in the OMB log.
 
@@ -586,5 +625,8 @@ aggregated metrics (p50/p99/etc.) — only the resolution of the live chart.
 | Run fails with "worker returned 500" | Run Detail log | Restart the offending worker pod |
 | PVC stuck in Pending | `kubectl -n omb get pvc` | Check StorageClass exists; EBS CSI addon required on EKS |
 | Settings not persisting across pod restarts | PV mount | Verify PersistentVolume is bound: `kubectl -n omb get pv` |
-| Charts show no Prometheus data | Run Detail | Enable Prometheus in Settings; check in-cluster URL |
+| Charts show no Prometheus data | Run Detail | Check the Prometheus pod is running: `kubectl -n omb get pods` |
+| "Add a target first" on New Run | Targets page | Add the cluster you want to benchmark |
+| Grafana panels are empty for a target | Targets → Prometheus tab | Add the brokers' metrics endpoints; check the Target dropdown in Grafana |
+| Run shows `Target: —` | Run Detail | The run was created before targets existed |
 | Sweep auto-advance not happening | Run Detail sweep nav | Check that all workers are healthy before launching |

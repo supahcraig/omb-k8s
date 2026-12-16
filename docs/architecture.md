@@ -158,9 +158,10 @@ Java process state.
 SE clicks Run
      │
      ▼
-POST /api/runs
+POST /api/runs  (body carries target_id; see "Targets" below)
      │
-     ├─ Write Run row to SQLite (status=running)
+     ├─ Resolve the target and write the Run row to SQLite with target_id and a
+     │  target_name snapshot
      │
      └─ launch_run(run_id, driver_content, workload_content)
               │
@@ -296,7 +297,7 @@ rules:
 ```
 
 The `secrets` permission is for storing the Prometheus scrape config secret (created by the
-chart at install time). The `pods` delete permission is used by the Cluster page restart
+chart at install time, rebuilt by the control plane from all targets). The `pods` delete permission is used by the Cluster page restart
 functionality.
 
 ### Synchronous k8s client in async FastAPI
@@ -356,12 +357,43 @@ Tables:
 
 | Table | Purpose |
 |-------|---------|
-| `runs` | One row per benchmark run. Stores status, driver/workload YAML snapshots, sweep linkage, timestamps, error message. |
+| `runs` | One row per benchmark run. Stores status, driver/workload YAML snapshots, sweep linkage, timestamps, error message, and the target it ran against (`target_id`, `target_name`). |
 | `metrics` | One row per completed run. Aggregated and per-percentile latency and throughput values. |
 | `prometheus_samples` | One row per 15-second poll interval per run. Stores aggregate and per-pod CPU/memory. |
-| `sweeps` | One row per parameter sweep. Stores axes, cooldown, status, timestamps. |
+| `sweeps` | One row per parameter sweep. Stores axes, cooldown, status, timestamps, and its target (`target_id`, `target_name`). |
+| `targets` | One row per cluster that can be benchmarked: unique `name`, `cluster` (ClusterConfig JSON), `prometheus` (stored scrape config JSON, nullable), `zones` (JSON list, display only). |
 | `workloads` | Saved workload configs (bundled + user-saved). |
-| `settings` | Key/value store. Currently holds cluster connectivity (seed brokers, TLS, SASL) and Prometheus settings. |
+| `settings` | Key/value store. Holds `benchmark_behavior` only. Cluster connectivity and scrape config moved to `targets`; old `cluster` and `prometheus` rows are ignored, not migrated. |
+
+### Targets
+
+There is no global "the cluster". A **target** is a named cluster record, and every
+run and sweep says which one it used.
+
+- **API:** `GET/POST /api/targets`, `GET/PUT/DELETE /api/targets/{id}`,
+  `POST /api/targets/{id}/test-connection` (`routers/targets.py`). `RunCreate` and
+  `SweepCreate` take `target_id`; if omitted and exactly one target exists that one
+  is used, otherwise the request is rejected with 422.
+- **Snapshot, not a foreign key.** `runs.target_name` and `sweeps.target_name` are
+  copied at creation, and `target_id` has no FK constraint, so history reads
+  correctly after a target is renamed or deleted. Rows from before targets have
+  both null and show a dash.
+- **Everything downstream follows the run's own target.** Topic cleanup
+  (`_delete_run_topics`) and the broker metrics probe (`_load_broker_targets`) load
+  the target from the run. If the run has no target, or the target was deleted,
+  they do nothing; they never fall back to another target, because that would
+  delete topics on the wrong cluster.
+- **Deletion** is refused (409) while a pending or running run, or a running sweep,
+  uses the target.
+- **The driver YAML carries the connection.** The frontend builds the driver's
+  common config from the selected target, so the YAML in the run's ConfigMap is
+  what the benchmark connects with. The backend does not check that hand-edited
+  YAML still matches the target.
+- **Concurrency.** Two runs can execute at once, one per target, each on its own
+  worker pool. Run topics are prefixed `omb-r{run_id}-`, so cleanup of one run
+  cannot touch another's topics.
+- **Not built yet (do not assume):** zone-aware worker pools, importing targets
+  from the cluster manager, per-target networking. `zones` is stored and shown only.
 
 ### ORM and async engine
 
@@ -546,6 +578,34 @@ The `worker_selector` targets only `omb-worker-*` pods in the container named `w
 namespace="<ns>",pod=~"omb-worker-.*",container="worker"
 ```
 
+### Broker metrics and the scrape secret
+
+Broker metrics are scraped by the same Prometheus through the secret
+`omb-prometheus-additional-scrape-configs`. `services/scrape_config.py` builds its
+content from **all** targets and patches the secret at startup and after every target
+create, update and delete.
+
+- Every series scraped for a target carries `omb_target="<target name>"`.
+- Self-hosted targets get a generated job, `redpanda-target-<id>`, scraping
+  `/public_metrics` (the internal `/metrics` endpoint is ~10x the series and OOMs
+  Prometheus on larger clusters).
+- BYOC targets supply their own YAML (one job or a list). It is parsed, the label
+  is added to each `static_configs` entry (or by `relabel_configs` when a job has
+  none), and a save whose `job_name` collides with another target's is rejected,
+  because Prometheus refuses the whole config on a duplicate job name.
+- The YAML is stored with its `basic_auth` password redacted and the password
+  held separately; the secret gets the password back.
+
+The bundled Grafana dashboard (`charts/omb/dashboards/redpanda.json`) has a
+**Target** variable and filters every panel query on
+`omb_target=~"$omb_target"`. `scripts/dashboard_target_filter.py` applies that
+filter and must be re-run if the dashboard is replaced with a newer upstream copy;
+`control-plane/tests/test_dashboard_target_filter.py` fails if a query is left
+unfiltered. Run and sweep pages link to the dashboard with `var-omb_target` set.
+
+The per-run samples in `prometheus_samples` are worker metrics only, so they have
+no target label; the label exists on broker series in Prometheus.
+
 ### Graceful degradation
 
 The collector silently no-ops if Prometheus is unreachable. Any query error is logged at
@@ -708,10 +768,15 @@ the worker in a corrupt state.
 |------|---------|
 | `control-plane/main.py` | FastAPI app factory, lifespan (DB init + workload seeding), router mounting, SPA fallback |
 | `control-plane/config.py` | Pydantic settings: `OMB_DB_PATH`, `OMB_NAMESPACE`, `OMB_WORKER_PORT`, `WORKER_IMAGE` |
-| `control-plane/models.py` | SQLAlchemy ORM: `Run`, `Metrics`, `PrometheusSample`, `Sweep`, `Workload`, `Setting` |
+| `control-plane/models.py` | SQLAlchemy ORM: `Run`, `Metrics`, `PrometheusSample`, `Sweep`, `Target`, `Workload`, `Setting` |
 | `control-plane/database.py` | Async SQLite engine, `init_db()` with additive migrations |
 | `control-plane/routers/runs.py` | `POST /api/runs`, `launch_run()`, `_finish_run()` background task |
 | `control-plane/routers/sweeps.py` | `POST /api/sweeps`, `_execute_sweep()`, `_apply_params()` |
+| `control-plane/routers/targets.py` | `/api/targets` CRUD, test-connection, password handling, `resolve_target_for_new_run()` |
+| `control-plane/routers/settings.py` | `GET/PUT /api/settings` — `benchmark_behavior` only |
+| `control-plane/services/scrape_config.py` | Builds the Prometheus scrape secret from all targets; `omb_target` label; job-name collision check |
+| `control-plane/services/kafka_conn.py` | aiokafka connection kwargs from a target's cluster config (test-connection, topic cleanup) |
+| `scripts/dashboard_target_filter.py` | Adds the Target variable and `omb_target` matchers to the Grafana dashboard |
 | `control-plane/routers/cluster.py` | `GET /api/cluster/pods`, worker health probe, pod restart |
 | `control-plane/routers/ws.py` | WebSocket `/ws/runs/{run_id}` — polls `runner.get_lines()` |
 | `control-plane/services/omb_runner.py` | `OmbRunner` singleton — creates/monitors k8s Jobs, streams logs, worker probes |

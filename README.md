@@ -150,11 +150,19 @@ helm upgrade omb charts/omb -n omb \
   --set "controlPlane.allowedCIDRs[0]=$(terraform -chdir=terraform/azure output -raw terraform_operator_ip)/32"
 ```
 
-### Connecting to a target cluster
+### Adding a cluster to benchmark (a target)
 
-Open **Settings → Cluster Connectivity** after deployment. Enter one or more
-broker addresses, then enable TLS and SASL as required by the target cluster.
-Redpanda Cloud always requires both. Click **Save**.
+A **target** is a named cluster that runs can be pointed at. An install starts
+with none, and a run cannot start until one exists.
+
+Open **Targets → Add target** after deployment. Give it a name, enter one or
+more broker addresses, then enable TLS and SASL as required by the cluster.
+Redpanda Cloud always requires both. Optionally add broker metrics endpoints on
+the Prometheus tab. Click **Save**, then **Test connection**.
+
+Add one target per cluster. Every run and sweep records the target it used, and
+with separate worker pools two runs can execute at the same time, one against
+each target. See [docs/running-benchmarks.md](docs/running-benchmarks.md).
 
 ## Scaling Workers
 
