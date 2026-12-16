@@ -16,6 +16,7 @@ const COLS = [
   { key: 'id',                     label: 'ID',               num: false },
   { key: 'name',                   label: 'Name',             num: false },
   { key: 'sweep',                  label: 'Sweep',            num: false },
+  { key: 'target_name',            label: 'Target',           num: false },
   { key: 'status',                 label: 'Status',           num: false },
   { key: 'started_at',             label: 'Started',          num: false },
   { key: 'publish_rate_avg',       label: 'Pub Rate (msg/s)', num: true  },
@@ -132,6 +133,7 @@ export default function RunsPage() {
                       <span className="text-muted">—</span>
                     )}
                   </td>
+                  <td>{run.target_name || <span className="text-muted">—</span>}</td>
                   <td style={{ whiteSpace: 'nowrap' }}><StatusBadge status={run.status} /></td>
                   <td className="text-small text-muted" style={{ whiteSpace: 'nowrap' }}>
                     {run.started_at ? new Date(run.started_at.endsWith('Z') ? run.started_at : run.started_at + 'Z').toLocaleString() : '—'}

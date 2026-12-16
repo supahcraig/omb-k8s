@@ -24,10 +24,16 @@ export const getWorkerStatus = () => request('GET', '/workers/status')
 export const scaleWorkers = (replicas) => request('POST', '/workers/scale', { replicas })
 export const getWorkerResources = () => request('GET', '/workers/resources')
 
-// Settings
+// Settings (benchmark behaviour only; clusters live under Targets)
 export const getSettings = () => request('GET', '/settings')
 export const updateSettings = (body) => request('PUT', '/settings', body)
-export const testConnection = () => request('POST', '/settings/test-connection')
+
+// Targets — the clusters that can be benchmarked
+export const listTargets = () => request('GET', '/targets')
+export const createTarget = (body) => request('POST', '/targets', body)
+export const updateTarget = (id, body) => request('PUT', `/targets/${id}`, body)
+export const deleteTarget = (id) => request('DELETE', `/targets/${id}`)
+export const testTargetConnection = (id) => request('POST', `/targets/${id}/test-connection`)
 
 // Workloads
 export const listWorkloads = () => request('GET', '/workloads')

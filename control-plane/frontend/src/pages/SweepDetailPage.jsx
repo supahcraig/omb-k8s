@@ -3,6 +3,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom'
 import { getSweep, getSweepRuns, cancelSweep, getSweepVisualizationData } from '../api.js'
 import useGrafanaUrl from '../hooks/useGrafanaUrl.js'
 import { buildSweepGrafanaUrl } from '../lib/grafanaUtils.js'
+import TargetBadge from '../components/TargetBadge.jsx'
 import { parseWorkloadYaml } from '../components/WorkloadForm.jsx'
 import SweepPercentileCurves from '../components/SweepPercentileCurves.jsx'
 import SweepHeatmap from '../components/SweepHeatmap.jsx'
@@ -245,7 +246,7 @@ export default function SweepDetailPage() {
     runs.flatMap(r => Object.keys(parseParams(r.sweep_params)))
   ))
 
-  const sweepGrafanaUrl = grafanaUrl ? buildSweepGrafanaUrl(grafanaUrl, runs) : null
+  const sweepGrafanaUrl = grafanaUrl ? buildSweepGrafanaUrl(grafanaUrl, runs, sweep?.target_name) : null
 
   const messageSize = (() => {
     const cfg = runs[0]?.workload_config
@@ -270,6 +271,7 @@ export default function SweepDetailPage() {
           </div>
           <div className="flex items-center gap-8 mt-4">
             <StatusBadge status={sweep.status} />
+            <TargetBadge name={sweep.target_name} />
             {sweep.started_at && (
               <span className="text-muted text-small">
                 Started {new Date(sweep.started_at).toLocaleString()}

@@ -1,0 +1,107 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+
+vi.mock('../../api.js', () => ({
+  listTargets: vi.fn(),
+  createTarget: vi.fn(),
+  updateTarget: vi.fn(),
+  deleteTarget: vi.fn(),
+  testTargetConnection: vi.fn(),
+}))
+
+import * as api from '../../api.js'
+import { SettingsProvider } from '../../context/SettingsContext.jsx'
+import TargetsPage from '../TargetsPage.jsx'
+
+const alpha = {
+  id: 1, name: 'alpha', zones: ['us-east-1a'],
+  cluster: { mode: 'self-hosted', bootstrap_servers: 'alpha-broker:9092', sasl_enabled: false, tls_enabled: false },
+  prometheus: { mode: 'self-hosted', scrape_targets: ['alpha-broker:9644'], scrape_yaml: null },
+}
+
+function renderPage() {
+  return render(<MemoryRouter><SettingsProvider><TargetsPage /></SettingsProvider></MemoryRouter>)
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  api.listTargets.mockResolvedValue([alpha])
+})
+
+describe('TargetsPage', () => {
+  it('lists targets with their brokers and zones', async () => {
+    renderPage()
+
+    const row = (await screen.findByText('alpha')).closest('tr')
+    expect(within(row).getByText('alpha-broker:9092')).toBeTruthy()
+    expect(within(row).getByText('us-east-1a')).toBeTruthy()
+  })
+
+  it('says how to start when there are no targets', async () => {
+    api.listTargets.mockResolvedValue([])
+    renderPage()
+
+    expect(await screen.findByText(/no targets yet/i)).toBeTruthy()
+  })
+
+  it('creates a target from the form', async () => {
+    api.createTarget.mockResolvedValue({ ...alpha, id: 2, name: 'gamma' })
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /add target/i }))
+
+    fireEvent.change(screen.getByLabelText(/^name/i), { target: { value: 'gamma' } })
+    fireEvent.change(screen.getByLabelText(/^zones/i), { target: { value: 'us-east-1b, us-east-1c' } })
+    const brokers = screen.getByPlaceholderText(/hostname:9092/i)
+    fireEvent.change(brokers, { target: { value: 'g1:9092,g2:9092' } })
+    fireEvent.keyDown(brokers, { key: 'Enter' })
+    fireEvent.click(screen.getByRole('button', { name: /^save/i }))
+
+    await waitFor(() => expect(api.createTarget).toHaveBeenCalledTimes(1))
+    const body = api.createTarget.mock.calls[0][0]
+    expect(body.name).toBe('gamma')
+    expect(body.zones).toEqual(['us-east-1b', 'us-east-1c'])
+    expect(body.cluster.bootstrap_servers).toBe('g1:9092,g2:9092')
+    expect(body.cluster.sasl_password).toBe(null)
+    expect(body.prometheus).toBe(null)
+  })
+
+  it('edits a target without resending its saved password', async () => {
+    const secured = { ...alpha, cluster: { ...alpha.cluster, sasl_enabled: true, sasl_mechanism: 'PLAIN', sasl_username: 'u', sasl_password: 's3cret' } }
+    api.listTargets.mockResolvedValue([secured])
+    api.updateTarget.mockResolvedValue(secured)
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /edit alpha/i }))
+
+    fireEvent.change(screen.getByLabelText(/^name/i), { target: { value: 'alpha-2' } })
+    fireEvent.click(screen.getByRole('button', { name: /^save/i }))
+
+    await waitFor(() => expect(api.updateTarget).toHaveBeenCalledTimes(1))
+    const [id, body] = api.updateTarget.mock.calls[0]
+    expect(id).toBe(1)
+    expect(body.name).toBe('alpha-2')
+    expect(body.cluster.sasl_password).toBe(null)
+    expect(body.prometheus.scrape_targets).toEqual(['alpha-broker:9644'])
+  })
+
+  it('tests the connection of a saved target and shows the result', async () => {
+    api.testTargetConnection.mockResolvedValue({ success: true, message: 'Successfully connected to broker at alpha-broker:9092.' })
+    renderPage()
+
+    fireEvent.click(await screen.findByRole('button', { name: /test alpha/i }))
+
+    expect(await screen.findByText(/successfully connected/i)).toBeTruthy()
+    expect(api.testTargetConnection).toHaveBeenCalledWith(1)
+  })
+
+  it('deletes after confirmation and shows why when the server refuses', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    api.deleteTarget.mockRejectedValue(new Error('Target "alpha" is in use by run 7.'))
+    renderPage()
+
+    fireEvent.click(await screen.findByRole('button', { name: /delete alpha/i }))
+
+    expect(await screen.findByText(/in use by run 7/i)).toBeTruthy()
+    expect(api.deleteTarget).toHaveBeenCalledWith(1)
+  })
+})

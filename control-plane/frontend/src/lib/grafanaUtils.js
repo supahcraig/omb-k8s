@@ -7,10 +7,13 @@ function toMs(val) {
   return val  // already ms number
 }
 
-export function buildGrafanaUrl(baseUrl, from, to) {
+// targetName, when given, preselects the dashboard's omb_target variable so
+// the panels show only the cluster that run was pointed at.
+export function buildGrafanaUrl(baseUrl, from, to, targetName) {
   const f = toMs(from)
   const t = toMs(to)
-  return `${baseUrl}/d/${DASHBOARD_UID}/${DASHBOARD_SLUG}?orgId=1&from=${f}&to=${t}`
+  const target = targetName ? `&var-omb_target=${encodeURIComponent(targetName)}` : ''
+  return `${baseUrl}/d/${DASHBOARD_UID}/${DASHBOARD_SLUG}?orgId=1&from=${f}&to=${t}${target}`
 }
 
 function parseTs(datetimeStr) {
@@ -19,13 +22,13 @@ function parseTs(datetimeStr) {
   return new Date(s).getTime()
 }
 
-export function buildRunGrafanaUrl(baseUrl, startedAt, completedAt) {
+export function buildRunGrafanaUrl(baseUrl, startedAt, completedAt, targetName) {
   const from = parseTs(startedAt) - 60000
   const to   = completedAt ? parseTs(completedAt) + 60000 : 'now'
-  return buildGrafanaUrl(baseUrl, from, to)
+  return buildGrafanaUrl(baseUrl, from, to, targetName)
 }
 
-export function buildSweepGrafanaUrl(baseUrl, runs) {
+export function buildSweepGrafanaUrl(baseUrl, runs, targetName) {
   if (!runs?.length) return null
   const first = runs[0]
   if (!first.started_at) return null
@@ -35,5 +38,5 @@ export function buildSweepGrafanaUrl(baseUrl, runs) {
 
   const from = parseTs(first.started_at) - 60000
   const to   = hasActive || !lastCompleted ? 'now' : parseTs(lastCompleted.completed_at) + 60000
-  return buildGrafanaUrl(baseUrl, from, to)
+  return buildGrafanaUrl(baseUrl, from, to, targetName)
 }

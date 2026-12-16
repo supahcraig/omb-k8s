@@ -7,6 +7,7 @@ import { parseLiveMetric, parseE2ELatency } from '../lib/ombLogParser.js'
 import { parseWorkloadYaml } from '../components/WorkloadForm.jsx'
 import useGrafanaUrl from '../hooks/useGrafanaUrl.js'
 import { buildRunGrafanaUrl } from '../lib/grafanaUtils.js'
+import TargetBadge from '../components/TargetBadge.jsx'
 
 const STATUS_LABELS = {
   initializing: '⏳ initializing',
@@ -533,6 +534,7 @@ export default function RunDetailPage() {
           </h1>
           <div className="flex items-center gap-8 mt-4">
             <StatusBadge status={displayStatus} />
+            <TargetBadge name={run.target_name} />
             {run.started_at && (
               <span className="text-muted text-small">
                 Started {new Date(run.started_at.endsWith('Z') ? run.started_at : run.started_at + 'Z').toLocaleString()}
@@ -545,7 +547,7 @@ export default function RunDetailPage() {
             )}
             {grafanaUrl && run.started_at && (
               <a
-                href={buildRunGrafanaUrl(grafanaUrl, run.started_at, run.completed_at)}
+                href={buildRunGrafanaUrl(grafanaUrl, run.started_at, run.completed_at, run.target_name)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="badge"
@@ -724,6 +726,7 @@ export default function RunDetailPage() {
                 driverContent: run.driver_config,
                 workloadContent: run.workload_config,
                 workloadName: run.name || `Run #${run.id}`,
+                targetId: run.target_id,
               }})
             }}
           >

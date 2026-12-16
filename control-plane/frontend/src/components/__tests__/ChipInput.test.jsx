@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, fireEvent } from '@testing-library/react'
-import { ChipInput } from '../SettingsPage.jsx'
+import { ChipInput } from '../TargetForm.jsx'
 
 describe('ChipInput', () => {
   it('turns a pasted comma-separated list into one chip per broker', () => {

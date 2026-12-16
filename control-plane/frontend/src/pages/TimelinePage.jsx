@@ -154,8 +154,9 @@ function GanttChart({ runs, nowMs, viewStart, viewEnd, onViewChange }) {
                 }}
               >
                 <span style={{ fontSize: 12, color: '#cbd5e1', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
-                  title={run.name || `Run #${run.id}`}>
+                  title={`${run.name || `Run #${run.id}`} — target: ${run.target_name || '—'}`}>
                   {run.name || `Run #${run.id}`}
+                  <span style={{ color: 'var(--color-text-muted)', marginLeft: 6 }}>· {run.target_name || '—'}</span>
                 </span>
               </div>
             )
