@@ -179,9 +179,20 @@ export default function TargetsPage() {
                     {result && (
                       <div className={`test-result ${result.success ? 'success' : 'error'}`} style={{ fontFamily: 'inherit' }}>
                         <span>{result.success ? '✓' : '✗'}</span>
-                        <span>{result.message}</span>
+                        <span>Brokers: {result.message}</span>
                       </div>
                     )}
+                    {/* Fetched directly by the control plane, so it does not wait on Prometheus. */}
+                    {result?.metrics && (result.metrics.success === null ? (
+                      <div className="text-muted text-small" style={{ fontFamily: 'inherit', marginTop: 4 }}>
+                        Metrics: {result.metrics.message}
+                      </div>
+                    ) : (
+                      <div className={`test-result ${result.metrics.success ? 'success' : 'error'}`} style={{ fontFamily: 'inherit' }}>
+                        <span>{result.metrics.success ? '✓' : '✗'}</span>
+                        <span>Metrics: {result.metrics.message}</span>
+                      </div>
+                    ))}
                   </td>
                   <td>{formatZones(target.zones)}</td>
                   <td className="text-muted text-small">

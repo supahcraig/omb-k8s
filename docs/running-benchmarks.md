@@ -89,8 +89,11 @@ scraping** with Prometheus' error (a wrong password shows up here), **Waiting
 for Prometheus to pick up the change…** for a minute or two after a scrape
 config is added or changed, or **Not set up**. While waiting, Prometheus is
 still reporting on the old config, so its last result is deliberately hidden.
-Test connection checks the Kafka brokers only; this column is the check for
-the Prometheus settings.
+**Test connection** on the list checks both: the Kafka brokers, and the
+target's metrics endpoint, which the control plane fetches directly with the
+address and credentials from the scrape config. That answers at once, without
+waiting for Prometheus. The Test button inside the form checks the brokers
+only.
 
 **Editing and deleting.** Editing a target changes what future runs use. Past
 runs keep the target name they were created with, even after a rename or a

@@ -188,6 +188,32 @@ describe('TargetsPage', () => {
     expect(within(row).queryByText(/✓/)).toBeNull()
   })
 
+  it('shows the metrics endpoint result next to the broker result when testing a saved target', async () => {
+    api.testTargetConnection.mockResolvedValue({
+      success: true, message: 'Successfully connected to broker at alpha-broker:9092.',
+      metrics: { success: false, message: 'https://c/metrics rejected the credentials (HTTP 401).' },
+    })
+    renderPage()
+
+    fireEvent.click(await screen.findByRole('button', { name: /test alpha/i }))
+
+    const row = (await screen.findByText(/successfully connected/i)).closest('tr')
+    expect(within(row).getByText(/rejected the credentials \(HTTP 401\)/i)).toBeTruthy()
+    expect(within(row).getByText('✗')).toBeTruthy()
+  })
+
+  it('says when a tested target has no broker metrics set up', async () => {
+    api.testTargetConnection.mockResolvedValue({
+      success: true, message: 'Successfully connected.',
+      metrics: { success: null, message: 'Broker metrics are not set up for this target.' },
+    })
+    renderPage()
+
+    fireEvent.click(await screen.findByRole('button', { name: /test alpha/i }))
+
+    expect(await screen.findByText(/broker metrics are not set up/i)).toBeTruthy()
+  })
+
   it('opens a target for editing when its row is clicked', async () => {
     renderPage()
 

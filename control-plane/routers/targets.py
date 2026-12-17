@@ -26,7 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
 from models import Run, Sweep, Target
 from schemas import ClusterConfig, ConnectionTestIn, PrometheusConfig, RunStatus, TargetIn, TargetOut
-from services import scrape_config
+from services import scrape_config, scrape_probe
 from services.kafka_conn import kafka_client_kwargs
 from services.scrape_config import ScrapeConfigError, inject_scrape_password
 from services.scrape_health import (
@@ -416,9 +416,16 @@ async def test_unsaved_connection(body: ConnectionTestIn, db: AsyncSession = Dep
 
 @router.post("/{target_id}/test-connection")
 async def test_connection(target_id: int, db: AsyncSession = Depends(get_db)) -> dict:
-    """Test connectivity to this target's brokers with its saved settings."""
+    """Test this target's saved settings: its brokers, and its metrics endpoint.
+
+    The Kafka result is ``success`` / ``message`` as before. ``metrics`` is
+    ``{"success": True | False | None, "message"}`` from fetching the scrape
+    endpoints directly; None means no scrape config.
+    """
     target = await get_target_or_404(db, target_id)
-    return await _probe_cluster(target_cluster(target))
+    result = await _probe_cluster(target_cluster(target))
+    result["metrics"] = await scrape_probe.probe_scrape(target.id, target_prometheus(target))
+    return result
 
 
 async def _probe_cluster(cluster: dict) -> dict:
