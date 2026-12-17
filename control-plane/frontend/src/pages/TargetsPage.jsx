@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { createTarget, updateTarget, deleteTarget, testTargetConnection, testClusterConnection } from '../api.js'
+import { useEffect, useState } from 'react'
+import { createTarget, updateTarget, deleteTarget, testTargetConnection, testClusterConnection, getScrapeHealth } from '../api.js'
 import { useSettings } from '../context/SettingsContext.jsx'
 import TargetForm from '../components/TargetForm.jsx'
 import { formatZones } from '../lib/targetUtils.js'
@@ -10,6 +10,36 @@ function metricsSummary(prometheus) {
   return n ? `${n} scrape target${n !== 1 ? 's' : ''}` : '—'
 }
 
+// What the in-cluster Prometheus says about a target's metrics. `health` is
+// undefined when Prometheus could not be asked; then only what is saved is shown.
+function ScrapeStatus({ prometheus, health }) {
+  if (!health || health.state === 'unknown') return <span>{metricsSummary(prometheus)}</span>
+  switch (health.state) {
+    case 'up':
+      return <span style={{ color: 'var(--color-success, #4ade80)' }} title={`${health.up} endpoint${health.up !== 1 ? 's' : ''} up`}>✓ Scraping</span>
+    case 'partial':
+      return (
+        <span style={{ color: 'var(--color-warning, #fbbf24)' }}>
+          ⚠ {health.down} of {health.up + health.down} endpoints failing
+          {health.error && <div className="text-small">{health.error}</div>}
+        </span>
+      )
+    case 'down':
+      return (
+        <span style={{ color: 'var(--color-error, #f87171)' }}>
+          ✗ Not scraping
+          {health.error && <div className="text-small">{health.error}</div>}
+        </span>
+      )
+    case 'pending':
+      return <span title="Prometheus takes up to a minute or two to load a new scrape config">Waiting for first scrape…</span>
+    default:
+      return <span>Not set up</span>
+  }
+}
+
+const SCRAPE_HEALTH_POLL_MS = 15000
+
 export default function TargetsPage() {
   const { targets, loadError, reload } = useSettings()
   // null = list only, 'new' = add form, otherwise the target being edited
@@ -18,6 +48,23 @@ export default function TargetsPage() {
   const [testing, setTesting] = useState(null)      // target id being tested
   const [testResults, setTestResults] = useState({}) // id -> { success, message }
   const [deleting, setDeleting] = useState(null)
+  const [scrapeHealth, setScrapeHealth] = useState({}) // target id -> { state, up, down, error }
+
+  async function loadScrapeHealth() {
+    try {
+      const result = await getScrapeHealth()
+      setScrapeHealth(result?.available ? result.targets || {} : {})
+    } catch {
+      setScrapeHealth({})
+    }
+  }
+
+  // Polled: a new scrape config takes a minute or so to show up in Prometheus.
+  useEffect(() => {
+    loadScrapeHealth()
+    const timer = setInterval(loadScrapeHealth, SCRAPE_HEALTH_POLL_MS)
+    return () => clearInterval(timer)
+  }, [])
 
   async function handleSave(body) {
     if (editing === 'new') {
@@ -30,6 +77,7 @@ export default function TargetsPage() {
     }
     setEditing(null)
     await reload()
+    loadScrapeHealth()
   }
 
   async function handleTest(target) {
@@ -129,7 +177,9 @@ export default function TargetsPage() {
                     )}
                   </td>
                   <td>{formatZones(target.zones)}</td>
-                  <td className="text-muted text-small">{metricsSummary(target.prometheus)}</td>
+                  <td className="text-muted text-small">
+                    <ScrapeStatus prometheus={target.prometheus} health={scrapeHealth[target.id]} />
+                  </td>
                   {/* Buttons act on their own; a click here must not also open the editor. */}
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap', cursor: 'default' }} onClick={e => e.stopPropagation()}>
                     <button type="button" className="btn btn-secondary btn-sm" aria-label={`Test ${target.name}`}

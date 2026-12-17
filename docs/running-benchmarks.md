@@ -83,6 +83,13 @@ When SASL is enabled, choose the mechanism that matches your broker config
 brokers with what is in the form right now, before anything is saved. Click
 **Save** when it passes. The same button on the list re-tests a saved target.
 
+The **Broker metrics** column on the list shows what the in-cluster Prometheus
+reports for each target: **✓ Scraping** once metrics are arriving, **✗ Not
+scraping** with Prometheus' error (a wrong password shows up here), **Waiting
+for first scrape…** for a minute or two after a save, or **Not set up**.
+Test connection checks the Kafka brokers only; this column is the check for
+the Prometheus settings.
+
 **Editing and deleting.** Editing a target changes what future runs use. Past
 runs keep the target name they were created with, even after a rename or a
 delete. A target cannot be deleted while a pending or running run, or a running

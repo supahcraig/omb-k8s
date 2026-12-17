@@ -9,6 +9,7 @@ vi.mock('../../api.js', () => ({
   deleteTarget: vi.fn(),
   testTargetConnection: vi.fn(),
   testClusterConnection: vi.fn(),
+  getScrapeHealth: vi.fn(),
 }))
 
 import * as api from '../../api.js'
@@ -28,6 +29,7 @@ function renderPage() {
 beforeEach(() => {
   vi.clearAllMocks()
   api.listTargets.mockResolvedValue([alpha])
+  api.getScrapeHealth.mockResolvedValue({ available: true, targets: {} })
 })
 
 describe('TargetsPage', () => {
@@ -128,6 +130,53 @@ describe('TargetsPage', () => {
 
     expect(await screen.findByText(/host:port/i, { selector: '.alert' })).toBeTruthy()
     expect(api.createTarget).not.toHaveBeenCalled()
+  })
+
+  function health(state, extra = {}) {
+    api.getScrapeHealth.mockResolvedValue({ available: true, targets: { 1: { state, up: 0, down: 0, error: null, ...extra } } })
+  }
+
+  it('ticks a target whose metrics Prometheus is scraping', async () => {
+    health('up', { up: 3 })
+    renderPage()
+
+    const row = (await screen.findByText('alpha')).closest('tr')
+    expect(await within(row).findByText(/✓ Scraping/)).toBeTruthy()
+  })
+
+  it('shows why a target is not being scraped', async () => {
+    health('down', { down: 1, error: 'server returned HTTP status 401 Unauthorized' })
+    renderPage()
+
+    const row = (await screen.findByText('alpha')).closest('tr')
+    expect(await within(row).findByText(/✗ Not scraping/)).toBeTruthy()
+    expect(within(row).getByText(/401 Unauthorized/)).toBeTruthy()
+  })
+
+  it('says a newly saved scrape config is waiting for its first scrape', async () => {
+    health('pending')
+    renderPage()
+
+    const row = (await screen.findByText('alpha')).closest('tr')
+    expect(await within(row).findByText(/waiting for first scrape/i)).toBeTruthy()
+  })
+
+  it('says plainly when a target has no broker metrics set up', async () => {
+    api.listTargets.mockResolvedValue([{ ...alpha, prometheus: null }])
+    health('none')
+    renderPage()
+
+    const row = (await screen.findByText('alpha')).closest('tr')
+    expect(await within(row).findByText(/not set up/i)).toBeTruthy()
+  })
+
+  it('does not tick anything when Prometheus cannot be asked', async () => {
+    api.getScrapeHealth.mockRejectedValue(new Error('boom'))
+    renderPage()
+
+    const row = (await screen.findByText('alpha')).closest('tr')
+    expect(within(row).getByText(/1 scrape target/)).toBeTruthy()
+    expect(within(row).queryByText(/✓/)).toBeNull()
   })
 
   it('opens a target for editing when its row is clicked', async () => {

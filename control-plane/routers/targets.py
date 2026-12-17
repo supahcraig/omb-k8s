@@ -2,6 +2,7 @@
 Targets router — the clusters that can be benchmarked.
 
 GET/POST /api/targets, GET/PUT/DELETE /api/targets/{id},
+GET /api/targets/scrape-health (is Prometheus scraping each target),
 POST /api/targets/test-connection (unsaved form settings),
 POST /api/targets/{id}/test-connection (saved settings).
 
@@ -27,6 +28,7 @@ from schemas import ClusterConfig, ConnectionTestIn, PrometheusConfig, RunStatus
 from services import scrape_config
 from services.kafka_conn import kafka_client_kwargs
 from services.scrape_config import ScrapeConfigError, inject_scrape_password
+from services.scrape_health import fetch_active_scrape_targets, scrape_state, summarize_scrape_health
 
 logger = logging.getLogger(__name__)
 
@@ -256,6 +258,37 @@ async def create_target(body: TargetIn, db: AsyncSession = Depends(get_db)):
 
     await scrape_config.sync_scrape_secret_from_db(db)
     return _target_out(target)
+
+
+# Declared before /{target_id} so "scrape-health" is not read as an id.
+@router.get("/scrape-health")
+async def scrape_health(db: AsyncSession = Depends(get_db)) -> dict:
+    """Whether Prometheus is really scraping each target.
+
+    ``{"available": bool, "targets": {"<id>": {"state", "up", "down", "error"}}}``.
+    state is none (no scrape config), pending (saved, not scraped yet), up,
+    partial, down, or unknown when Prometheus could not be asked.
+    """
+    active = await fetch_active_scrape_targets()
+    by_name = summarize_scrape_health(active) if active is not None else {}
+    out = {}
+    for target in await scrape_config.load_scrape_targets(db):
+        try:
+            has_config = bool(scrape_config.scrape_job_names(target["id"], target["prometheus"]))
+        except ScrapeConfigError:
+            has_config = True
+        health = by_name.get(target["name"])
+        if active is None and has_config:
+            state = "unknown"
+        else:
+            state = scrape_state(has_config, health)
+        out[str(target["id"])] = {
+            "state": state,
+            "up": health["up"] if health else 0,
+            "down": health["down"] if health else 0,
+            "error": health["error"] if health else None,
+        }
+    return {"available": active is not None, "targets": out}
 
 
 @router.get("/{target_id}", response_model=TargetOut)
