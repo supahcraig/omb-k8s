@@ -288,6 +288,33 @@ async def test_testing_unsaved_settings_for_an_unknown_target_is_404(client, mon
 
 
 @pytest.mark.asyncio
+async def test_a_refused_connection_says_which_security_settings_were_tried(client, monkeypatch):
+    import routers.targets
+    from aiokafka.errors import KafkaConnectionError
+
+    class RefusingProducer:
+        def __init__(self, **kwargs):
+            pass
+
+        async def start(self):
+            raise KafkaConnectionError("Unable to bootstrap")
+
+        async def stop(self):
+            return None
+
+    monkeypatch.setattr(routers.targets, "_new_producer", lambda **kw: RefusingProducer(**kw))
+
+    plain = (await client.post("/api/targets/test-connection", json={"cluster": cluster("b:9092")})).json()
+    secured = (await client.post("/api/targets/test-connection", json={
+        "cluster": cluster("b:9092", tls_enabled=True, **SASL),
+    })).json()
+
+    assert plain["success"] is False
+    assert "TLS off" in plain["message"] and "SASL off" in plain["message"]
+    assert "TLS on" in secured["message"] and "SASL on" in secured["message"]
+
+
+@pytest.mark.asyncio
 async def test_settings_only_holds_benchmark_behavior(client):
     got = await client.get("/api/settings")
     put = await client.put("/api/settings", json={

@@ -397,8 +397,12 @@ async def _probe_cluster(cluster: dict) -> dict:
         return {
             "success": False,
             "message": (
-                f"Could not reach broker at {bootstrap}. "
-                "Check the bootstrap address and network connectivity."
+                f"Could not connect to broker at {bootstrap} "
+                f"(tried with TLS {'on' if cluster.get('tls_enabled') else 'off'}, "
+                f"SASL {'on' if cluster.get('sasl_enabled') else 'off'}). "
+                "Check the address and network path, and that TLS and SASL match "
+                "what the cluster requires: a broker that requires them closes "
+                "the connection. Redpanda Cloud requires both."
             ),
         }
     except Exception:
