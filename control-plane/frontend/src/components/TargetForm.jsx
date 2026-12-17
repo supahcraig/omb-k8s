@@ -234,23 +234,25 @@ export function PrometheusSection({ initial, onChange }) {
         Brokers are scraped into the in-cluster Prometheus with the label <code>omb_target</code> set to this target's name, which the Grafana dashboard filters on. Leave both fields empty to skip broker metrics.
       </div>
       <div className="form-group">
-        <label className="form-label">Scrape Targets <span style={{ fontWeight: 400, color: 'var(--color-text-muted)' }}>(self-hosted)</span></label>
+        <label className="form-label" htmlFor="target-scrape-targets">Scrape Targets <span style={{ fontWeight: 400, color: 'var(--color-text-muted)' }}>(self-hosted)</span></label>
         <input
+          id="target-scrape-targets"
           className="form-input"
           value={scrapeTargets}
-          onChange={e => { setScrapeTargets(e.target.value); if (e.target.value) setScrapeYaml('') }}
+          onChange={e => setScrapeTargets(e.target.value)}
           placeholder="broker-1:9644,broker-2:9644,broker-3:9644"
         />
-        <span className="form-hint">Redpanda metrics port (default 9644), comma-separated.</span>
+        <span className="form-hint">Broker <code>host:port</code> on the Redpanda metrics port (default 9644), comma-separated. Not a URL. Ignored when the YAML below is filled in.</span>
       </div>
       <div className="form-group">
-        <label className="form-label">Scrape Config YAML <span style={{ fontWeight: 400, color: 'var(--color-text-muted)' }}>(BYOC — overrides targets above)</span></label>
+        <label className="form-label" htmlFor="target-scrape-yaml">Scrape Config YAML <span style={{ fontWeight: 400, color: 'var(--color-text-muted)' }}>(BYOC — overrides targets above)</span></label>
         <textarea
+          id="target-scrape-yaml"
           className="form-input"
           rows={8}
           style={{ fontFamily: 'monospace', fontSize: 12 }}
           value={scrapeYaml}
-          onChange={e => { setScrapeYaml(e.target.value); if (e.target.value) setScrapeTargets('') }}
+          onChange={e => setScrapeYaml(e.target.value)}
           placeholder={'job_name: redpanda\nstatic_configs:\n  - targets: [\'broker:9644\']\nbasic_auth:\n  username: prometheus\n  password: secret'}
         />
         <span className="form-hint">Full Prometheus scrape job YAML with auth. The job name must not be used by another target.</span>
@@ -260,6 +262,9 @@ export function PrometheusSection({ initial, onChange }) {
 }
 
 // ── Target form ───────────────────────────────────────────────────────────────
+
+// host:port, as Prometheus static_configs wants it: no scheme, no path.
+const SCRAPE_TARGET = /^[^\s/:]+:\d+$/
 
 function hasScrapeConfig(prometheus) {
   return !!(prometheus?.scrape_yaml || prometheus?.scrape_targets?.length)
@@ -303,6 +308,12 @@ export default function TargetForm({ initial, onSave, onTest, onCancel }) {
   async function handleSave() {
     if (!name.trim()) { setError('Give the target a name.'); return }
     if (!cluster?.bootstrap_servers) { setError('Add at least one seed broker.'); setActiveTab('cluster'); return }
+    const badScrapeTarget = (prometheus?.scrape_targets || []).find(t => !SCRAPE_TARGET.test(t))
+    if (badScrapeTarget) {
+      setError(`Scrape target "${badScrapeTarget}" must be host:port, not a URL. For Redpanda Cloud, paste the scrape config YAML instead.`)
+      setActiveTab('prometheus')
+      return
+    }
     setSaving(true)
     setError(null)
     try {

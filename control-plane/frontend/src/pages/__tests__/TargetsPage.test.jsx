@@ -95,6 +95,41 @@ describe('TargetsPage', () => {
     expect(api.testTargetConnection).toHaveBeenCalledWith(1)
   })
 
+  async function openNewTargetWithBroker() {
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /add target/i }))
+    fireEvent.change(screen.getByLabelText(/^name/i), { target: { value: 'gamma' } })
+    const brokers = screen.getByPlaceholderText(/hostname:9092/i)
+    fireEvent.change(brokers, { target: { value: 'g1:9092' } })
+    fireEvent.keyDown(brokers, { key: 'Enter' })
+    fireEvent.click(screen.getByRole('button', { name: /^prometheus/i }))
+  }
+
+  it('keeps pasted scrape YAML when the scrape targets field is also filled in', async () => {
+    api.createTarget.mockResolvedValue({ ...alpha, id: 2, name: 'gamma' })
+    await openNewTargetWithBroker()
+    const yaml = 'job_name: cloud\nstatic_configs:\n  - targets: [c:443]'
+
+    fireEvent.change(screen.getByLabelText(/scrape config yaml/i), { target: { value: yaml } })
+    fireEvent.change(screen.getByLabelText(/scrape targets/i), { target: { value: 'https://c.example/public_metrics' } })
+    fireEvent.click(screen.getByRole('button', { name: /^save/i }))
+
+    await waitFor(() => expect(api.createTarget).toHaveBeenCalledTimes(1))
+    const [body] = api.createTarget.mock.calls[0]
+    expect(body.prometheus.mode).toBe('byoc')
+    expect(body.prometheus.scrape_yaml).toBe(yaml)
+  })
+
+  it('refuses a URL in scrape targets instead of saving something Prometheus cannot scrape', async () => {
+    await openNewTargetWithBroker()
+
+    fireEvent.change(screen.getByLabelText(/scrape targets/i), { target: { value: 'https://c.example/public_metrics' } })
+    fireEvent.click(screen.getByRole('button', { name: /^save/i }))
+
+    expect(await screen.findByText(/host:port/i, { selector: '.alert' })).toBeTruthy()
+    expect(api.createTarget).not.toHaveBeenCalled()
+  })
+
   it('opens a target for editing when its row is clicked', async () => {
     renderPage()
 
