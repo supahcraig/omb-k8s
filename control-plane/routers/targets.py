@@ -14,6 +14,7 @@ import asyncio
 import json
 import logging
 import re as _re
+import time
 from datetime import datetime
 from typing import Optional
 
@@ -28,11 +29,20 @@ from schemas import ClusterConfig, ConnectionTestIn, PrometheusConfig, RunStatus
 from services import scrape_config
 from services.kafka_conn import kafka_client_kwargs
 from services.scrape_config import ScrapeConfigError, inject_scrape_password
-from services.scrape_health import fetch_active_scrape_targets, scrape_state, summarize_scrape_health
+from services.scrape_health import (
+    fetch_active_scrape_targets,
+    fetch_last_reload_time,
+    scrape_state,
+    summarize_scrape_health,
+)
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+
+def _now() -> float:
+    return time.time()
 
 _CLUSTER_PASSWORD_FIELDS = ("sasl_password",)
 
@@ -279,11 +289,14 @@ async def scrape_health(db: AsyncSession = Depends(get_db)) -> dict:
     """Whether Prometheus is really scraping each target.
 
     ``{"available": bool, "targets": {"<id>": {"state", "up", "down", "error"}}}``.
-    state is none (no scrape config), pending (saved, not scraped yet), up,
+    state is none (no scrape config), pending (saved or changed, and Prometheus
+    has not scraped with it yet), up,
     partial, down, or unknown when Prometheus could not be asked.
     """
     active = await fetch_active_scrape_targets()
     by_name = summarize_scrape_health(active) if active is not None else {}
+    reloaded_at = await fetch_last_reload_time() if active is not None else None
+    now = _now()
     out = {}
     for target in await scrape_config.load_scrape_targets(db):
         try:
@@ -294,7 +307,11 @@ async def scrape_health(db: AsyncSession = Depends(get_db)) -> dict:
         if active is None and has_config:
             state = "unknown"
         else:
-            state = scrape_state(has_config, health)
+            state = scrape_state(
+                has_config, health,
+                changed_at=scrape_config.scrape_config_changed_at(target["id"]),
+                reloaded_at=reloaded_at, now=now,
+            )
         out[str(target["id"])] = {
             "state": state,
             "up": health["up"] if health else 0,

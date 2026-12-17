@@ -86,7 +86,9 @@ brokers with what is in the form right now, before anything is saved. Click
 The **Broker metrics** column on the list shows what the in-cluster Prometheus
 reports for each target: **✓ Scraping** once metrics are arriving, **✗ Not
 scraping** with Prometheus' error (a wrong password shows up here), **Waiting
-for first scrape…** for a minute or two after a save, or **Not set up**.
+for Prometheus to pick up the change…** for a minute or two after a scrape
+config is added or changed, or **Not set up**. While waiting, Prometheus is
+still reporting on the old config, so its last result is deliberately hidden.
 Test connection checks the Kafka brokers only; this column is the check for
 the Prometheus settings.
 

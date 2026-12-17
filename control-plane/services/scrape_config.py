@@ -9,6 +9,7 @@ is what the Grafana dashboard filters on.
 import copy
 import logging
 import re
+import time
 from typing import Optional
 
 import yaml
@@ -213,10 +214,54 @@ async def load_scrape_targets(db) -> list[dict]:
     ]
 
 
+# ---------------------------------------------------------------------------
+# When each target's scrape config last changed
+#
+# Prometheus takes a minute or two to load a changed secret, and until then it
+# keeps reporting on the old config. The Targets page uses these times to show
+# "waiting" instead of a stale result. In memory only: after a restart nothing
+# is waiting, which is right, since the startup sync changes nothing.
+# ---------------------------------------------------------------------------
+
+_job_fingerprints: Optional[dict[int, str]] = None  # target id -> its scrape jobs, as last synced
+_changed_at: dict[int, float] = {}                  # target id -> epoch seconds of its last change
+
+
+def _now() -> float:
+    return time.time()
+
+
+def reset_change_tracking() -> None:
+    global _job_fingerprints
+    _job_fingerprints = None
+    _changed_at.clear()
+
+
+def _note_scrape_config(targets: list[dict]) -> None:
+    """Record which targets' scrape jobs differ from the previous sync."""
+    global _job_fingerprints
+    current = {t["id"]: _build_scrape_yaml([t]) for t in targets}
+    if _job_fingerprints is not None:
+        for target_id, fingerprint in current.items():
+            if fingerprint and _job_fingerprints.get(target_id) != fingerprint:
+                _changed_at[target_id] = _now()
+    for target_id in list(_changed_at):
+        if target_id not in current:
+            del _changed_at[target_id]
+    _job_fingerprints = current
+
+
+def scrape_config_changed_at(target_id: int) -> Optional[float]:
+    """Epoch seconds when this target's scrape jobs last changed, if since startup."""
+    return _changed_at.get(target_id)
+
+
 async def sync_scrape_secret_from_db(db) -> None:
     """Rebuild the scrape config secret from every target in the DB.
 
     Called at startup, so a pod restart picks up whatever was saved, and after
     every target create, update and delete.
     """
-    await _sync_scrape_secret(await load_scrape_targets(db))
+    targets = await load_scrape_targets(db)
+    _note_scrape_config(targets)
+    await _sync_scrape_secret(targets)

@@ -53,6 +53,7 @@ async def client(db, monkeypatch):
     monkeypatch.setattr(routers.runs, "_bg_launch", _noop)
     monkeypatch.setattr(routers.sweeps, "_execute_sweep", _noop)
     monkeypatch.setattr(services.scrape_config, "_sync_scrape_secret", _fake_sync)
+    services.scrape_config.reset_change_tracking()
 
     app = FastAPI()
     app.include_router(routers.targets.router, prefix="/api/targets")

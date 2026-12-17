@@ -162,12 +162,12 @@ describe('TargetsPage', () => {
     expect(within(row).getByText(/401 Unauthorized/)).toBeTruthy()
   })
 
-  it('says a newly saved scrape config is waiting for its first scrape', async () => {
+  it('says a new or changed scrape config is waiting for Prometheus', async () => {
     health('pending')
     renderPage()
 
     const row = (await screen.findByText('alpha')).closest('tr')
-    expect(await within(row).findByText(/waiting for first scrape/i)).toBeTruthy()
+    expect(await within(row).findByText(/waiting for prometheus to pick up the change/i)).toBeTruthy()
   })
 
   it('says plainly when a target has no broker metrics set up', async () => {

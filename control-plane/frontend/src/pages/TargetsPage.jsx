@@ -39,7 +39,7 @@ function ScrapeStatus({ prometheus, health }) {
         </span>
       )
     case 'pending':
-      return <span title="Prometheus takes up to a minute or two to load a new scrape config">Waiting for first scrape…</span>
+      return <span title="Prometheus takes a minute or two to load a new or changed scrape config. Until it has, its last result is for the old config, so it is not shown.">Waiting for Prometheus to pick up the change…</span>
     default:
       return <span>Not set up</span>
   }
