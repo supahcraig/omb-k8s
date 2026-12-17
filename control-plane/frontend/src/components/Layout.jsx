@@ -6,11 +6,11 @@ import useGrafanaUrl from '../hooks/useGrafanaUrl.js'
 import { buildGrafanaUrl } from '../lib/grafanaUtils.js'
 
 export default function Layout({ children }) {
-  const { hasClusterConfig, settings } = useSettings()
+  const { hasTargets, targets } = useSettings()
   const [dismissed, setDismissed] = useState(false)
   const grafanaUrl = useGrafanaUrl()
 
-  const showBanner = settings !== undefined && !hasClusterConfig && !dismissed
+  const showBanner = targets !== undefined && !hasTargets && !dismissed
 
   return (
     <div className="app-shell">
@@ -41,6 +41,9 @@ export default function Layout({ children }) {
         <div className="nav-section-label">Infrastructure</div>
 
         <div className="nav-links">
+          <NavLink to="/targets" className={({ isActive }) => 'nav-link' + (isActive ? ' active' : '')}>
+            Targets
+          </NavLink>
           <NavLink to="/cluster" className={({ isActive }) => 'nav-link' + (isActive ? ' active' : '')}>
             OMB Cluster
           </NavLink>
@@ -79,8 +82,8 @@ export default function Layout({ children }) {
           <div className="setup-banner">
             <span>⚠</span>
             <span>
-              Cluster not configured. Add broker address and credentials in{' '}
-              <Link to="/settings">Settings</Link> before running benchmarks.
+              No benchmark target yet. Add the cluster you want to benchmark on the{' '}
+              <Link to="/targets">Targets</Link> page before running benchmarks.
             </span>
             <button className="setup-banner-dismiss" onClick={() => setDismissed(true)} title="Dismiss">
               ×

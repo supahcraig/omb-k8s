@@ -29,7 +29,7 @@ async def lifespan(app: FastAPI):
     await seed_bundled_workloads()
     await seed_bundled_drivers()
     try:
-        from routers.settings import sync_scrape_secret_from_db
+        from services.scrape_config import sync_scrape_secret_from_db
         async with AsyncSessionLocal() as db:
             await sync_scrape_secret_from_db(db)
     except Exception:
@@ -55,6 +55,7 @@ _routers_to_mount = [
     ("routers.sweeps", "/api/sweeps", ["sweeps"]),
     ("routers.workloads", "/api/workloads", ["workloads"]),
     ("routers.settings", "/api/settings", ["settings"]),
+    ("routers.targets", "/api/targets", ["targets"]),
     ("routers.workers", "/api/workers", ["workers"]),
     ("routers.prometheus", "/api/prometheus", ["prometheus"]),
     ("routers.cluster",   "/api/cluster",    ["cluster"]),

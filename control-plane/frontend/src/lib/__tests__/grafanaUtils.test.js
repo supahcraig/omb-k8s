@@ -89,3 +89,23 @@ describe('buildSweepGrafanaUrl', () => {
     expect(buildSweepGrafanaUrl(BASE, [{ started_at: null, status: 'pending' }])).toBeNull()
   })
 })
+
+describe('filtering the dashboard to a run\'s target', () => {
+  it('adds the target as the omb_target dashboard variable', () => {
+    const url = buildGrafanaUrl(BASE, 'now-6h', 'now', 'us-east prod #1')
+    expect(url).toBe(
+      `${BASE}/d/${UID}/redpanda-ops-dashboard?orgId=1&from=now-6h&to=now&var-omb_target=us-east%20prod%20%231`)
+  })
+
+  it('leaves the variable off when the run has no target', () => {
+    expect(buildGrafanaUrl(BASE, 'now-6h', 'now', null)).not.toContain('var-omb_target')
+    expect(buildRunGrafanaUrl(BASE, '2026-06-02T10:00:00', null)).not.toContain('var-omb_target')
+  })
+
+  it('passes the target through the run and sweep links', () => {
+    expect(buildRunGrafanaUrl(BASE, '2026-06-02T10:00:00', '2026-06-02T10:10:00', 'alpha'))
+      .toContain('&var-omb_target=alpha')
+    const runs = [{ started_at: '2026-06-02T10:00:00', completed_at: '2026-06-02T10:10:00', status: 'completed' }]
+    expect(buildSweepGrafanaUrl(BASE, runs, 'alpha')).toContain('&var-omb_target=alpha')
+  })
+})

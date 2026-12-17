@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useSettings } from '../context/SettingsContext.jsx'
 import {
   DRIVER_OPTIONS,
   KNOWN_PROP_OPTIONS,
@@ -105,9 +104,11 @@ function PropertySection({ title, rows, onChange }) {
   )
 }
 
-export default function DriverForm({ onChange, initialYaml }) {
-  const { settings, hasClusterConfig } = useSettings()
-  const cluster = settings?.cluster
+// `target` is the benchmark target selected on the New Run page (or null).
+// Its cluster settings are the only source of the common config.
+export default function DriverForm({ onChange, initialYaml, target }) {
+  const cluster = target?.cluster
+  const hasCluster = !!cluster?.bootstrap_servers
 
   const {
     values: parsedValues,
@@ -124,10 +125,10 @@ export default function DriverForm({ onChange, initialYaml }) {
   const [topicConfig,    setTopicConfig]    = useState(pt.length  > 0 ? wrap(pt)  : hasInitialYaml ? []   : DEFAULT_TOPIC_CONFIG)
   const [producerConfig, setProducerConfig] = useState(pp.length  > 0 ? wrap(pp)  : hasInitialYaml ? []   : DEFAULT_PRODUCER_CONFIG)
   const [consumerConfig, setConsumerConfig] = useState(pc.length  > 0 ? wrap(pc)  : hasInitialYaml ? []   : DEFAULT_CONSUMER_CONFIG)
-  // Always start empty and let the seeding effect below populate from cluster settings.
+  // Always start empty and let the effect below populate from the selected target.
   // Do NOT initialize from buildCommonConfigFromCluster(cluster) here — that produces rows
   // without _id fields (duplicate React keys), which causes reconciliation crashes when the
-  // settings API response arrives before this component's first render.
+  // targets API response arrives before this component's first render.
   const [commonConfig,   setCommonConfig]   = useState([])
   const [showCommon,     setShowCommon]     = useState(false)
 
@@ -135,12 +136,13 @@ export default function DriverForm({ onChange, initialYaml }) {
     onChange?.(buildDriverYaml(values, { topicConfig, producerConfig, consumerConfig, commonConfig }))
   }, [values, topicConfig, producerConfig, consumerConfig, commonConfig])
 
-  const commonSeededRef = useRef(false)
+  // Rebuild the common config whenever the selected target, or its saved
+  // connection settings, change. It is never taken from stored YAML, so a run
+  // cannot carry one cluster's brokers while being recorded against another.
+  const clusterKey = JSON.stringify(cluster ?? null)
   useEffect(() => {
-    if (!cluster || commonSeededRef.current) return
-    commonSeededRef.current = true
-    setCommonConfig(prev => prev.length === 0 ? buildCommonConfigFromCluster(cluster).map(r => makeRow(r.key, r.value)) : prev)
-  }, [cluster])
+    setCommonConfig(buildCommonConfigFromCluster(cluster).map(r => makeRow(r.key, r.value)))
+  }, [clusterKey])
 
   function setField(key, val) {
     setValues(prev => ({ ...prev, [key]: val }))
@@ -148,10 +150,10 @@ export default function DriverForm({ onChange, initialYaml }) {
 
   return (
     <div>
-      {/* Connection info — read-only, from Settings */}
+      {/* Connection info — read-only, from the selected target */}
       <div className="connection-box">
-        <div className="section-label">Connection — from Settings</div>
-        {hasClusterConfig ? (
+        <div className="section-label">Connection — from target{target?.name ? ` ${target.name}` : ''}</div>
+        {hasCluster ? (
           <div className="connection-grid">
             <span style={{ color: 'var(--color-text-muted)' }}>Brokers</span>
             <span>{cluster.bootstrap_servers}</span>
@@ -166,9 +168,9 @@ export default function DriverForm({ onChange, initialYaml }) {
           </div>
         ) : (
           <div style={{ fontSize: 13, color: 'var(--color-warning)' }}>
-            No cluster configured —{' '}
-            <Link to="/settings" style={{ color: 'var(--color-primary)' }}>go to Settings</Link>
-            {' '}to add broker details.
+            No target selected — choose one above, or add one on the{' '}
+            <Link to="/targets" style={{ color: 'var(--color-primary)' }}>Targets</Link>
+            {' '}page.
           </div>
         )}
       </div>

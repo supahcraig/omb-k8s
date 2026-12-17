@@ -15,10 +15,38 @@ changes to the control plane, worker, Helm chart, or Terraform modules.
 
 ## Deliberate decisions not obvious from the code
 
+**There is no global cluster setting. Clusters are targets.** A target
+(`targets` table, `/api/targets`, the Targets page) is a named cluster: its
+connectivity, its Prometheus scrape config and a display-only `zones` list.
+Every run and sweep records `target_id` plus a `target_name` snapshot. The old
+`cluster` and `prometheus` rows in `settings` are ignored and were deliberately
+not migrated; do not read them or add a fallback to them.
+
+**Anything that acts on a cluster must load the run's own target.** Topic
+cleanup (`_delete_run_topics`) and the broker probe (`_load_broker_targets`) do
+nothing when a run has no target or its target was deleted. Never fall back to
+"the only target" or "the first target" there: that deletes topics on the wrong
+cluster. The single-target default exists only when *creating* a run.
+
+**`target_name` is a snapshot and `target_id` has no FK constraint**, so history
+survives a rename or delete. Do not join runs to targets to display the name.
+
+**Run topics are matched as `omb-r{run_id}-`, with the trailing dash.** Without
+it, cleanup of run 2 also deletes run 20's topics.
+
+**Scrape job names are generated from the target id (`redpanda-target-<id>`),
+not its name,** and BYOC job names are checked for collisions at save. Prometheus
+rejects the whole scrape config on a duplicate job name, which would stop every
+target being scraped. The target's name travels in the `omb_target` label.
+
+**Every Grafana dashboard query must filter on `omb_target=~"$omb_target"`.**
+After replacing `charts/omb/dashboards/redpanda.json`, re-run
+`scripts/dashboard_target_filter.py`; a test fails if a query is unfiltered.
+
 **SASL password is stored plaintext in SQLite.** Encryption was removed because
 the password ends up in a k8s ConfigMap anyway — encryption provided no real
 security benefit and caused runs to break silently after pod restarts due to
-ephemeral key rotation. The settings API returns `sasl_password` in GET responses
+ephemeral key rotation. The targets API returns `sasl_password` in GET responses
 so `DriverForm` can embed it directly in the generated YAML.
 
 **`sampleRateMillis` defaults to 1000 ms in WorkloadForm.** OMB's own default is
@@ -32,6 +60,18 @@ that call `onChange` with the built YAML string. The parent (NewRunPage) holds
 `driverYaml`/`workloadYaml` state and renders the YAML textareas. Do not add a
 YAML preview or override/lock mechanism back — `isOverride = true` caused all
 fields to lock on re-open.
+
+**The target picker lives on NewRunPage, not in DriverForm.** It defaults to
+the target of the run being re-run, else the last target used
+(`localStorage` key `omb_last_target_id`), else the only target. With several
+targets and no history it starts empty on purpose, so a run is never pointed at
+a cluster by accident. `SettingsContext` exposes `targets` / `hasTargets`; the
+gate is "add a target first".
+
+**The cluster and Prometheus form sections live in `components/TargetForm.jsx`**
+(moved from SettingsPage). Each reports its config to the parent through
+`onChange`; the Targets page saves the target as a whole. SettingsPage holds
+benchmark behaviour only and currently has nothing to configure.
 
 **New Run and New Sweep share a single page at `/runs/new`.** A pill toggle enables
 the Parameter Sweep section. `/sweeps/new` redirects here for backward compatibility.
@@ -74,8 +114,10 @@ default to `type="submit"`.
 Both forms use a key/value row model (`{_id, key, value}` rows). Do not convert
 back to fixed named inputs.
 
-**DriverForm** common config is **always regenerated from cluster Settings on form
-init**, never from stored YAML. Collapsed behind a twisty by default.
+**DriverForm** common config is **always regenerated from the selected target**
+(passed in as the `target` prop by NewRunPage), never from stored YAML, and is
+rebuilt whenever the selection changes. Collapsed behind a twisty by default.
+DriverForm does not read `SettingsContext`.
 
 **`producerConfig`, `consumerConfig`, `topicConfig`** must remain Java Properties
 strings. `_apply_params` in `routers/sweeps.py` special-cases these: dot-notation
@@ -87,6 +129,16 @@ Utility modules:
   `buildDriverYaml`, `deriveProtocol`, `buildCommonConfigFromCluster`
 - `lib/workloadFormUtils.js` — `DEFAULT_*_ROWS`, `parseWorkloadYamlToRows`,
   `buildWorkloadYaml`, `parseWorkloadYaml`
+- `lib/targetUtils.js` — `pickDefaultTargetId`, `readLastTargetId`,
+  `rememberTargetId`, `parseZones`, `formatZones`
+
+## Running tests
+
+- Backend: `pytest` in `control-plane/`, with `requirements.txt` plus `pytest`
+  and `pytest-asyncio` installed. `tests/conftest.py` points the app at a temp
+  SQLite file and provides `db`, `client` and `make_target` fixtures; Kafka and
+  Kubernetes are faked. CI does not run these.
+- Frontend: `npm test` in `control-plane/frontend/` (vitest).
 
 `parseWorkloadYaml` is re-exported from `workloadFormUtils.js` for use by
 `RunDetailPage` — do not remove this re-export.

@@ -6,6 +6,7 @@ import { useSettings } from '../context/SettingsContext.jsx'
 import DriverForm from '../components/DriverForm.jsx'
 import WorkloadForm, { parseWorkloadYaml } from '../components/WorkloadForm.jsx'
 import LibraryDrawer from '../components/LibraryDrawer.jsx'
+import { pickDefaultTargetId, readLastTargetId, rememberTargetId } from '../lib/targetUtils.js'
 
 const SWEEP_STORAGE_KEY = 'omb_last_sweep'
 
@@ -154,7 +155,7 @@ export default function NewRunPage() {
   const location = useLocation()
   const navigate = useNavigate()
   const { pools } = useWorker()
-  const { hasClusterConfig } = useSettings()
+  const { targets, hasTargets } = useSettings()
 
   const fromWorkloadLibrary    = !!location.state?.workloadContent
   const fromDriverLibrary      = !!location.state?.driverContent
@@ -163,6 +164,7 @@ export default function NewRunPage() {
   const initialWorkloadName    = location.state?.workloadName || location.state?.driverName || ''
 
   const [poolId, setPoolId]           = useState(null)
+  const [targetId, setTargetId]       = useState(null)
   const [name, setName]               = useState(initialWorkloadName ? `Run — ${initialWorkloadName}` : '')
   const [driverYaml, setDriverYaml]   = useState('')
   const [workloadYaml, setWorkloadYaml] = useState(initialWorkloadContent)
@@ -209,6 +211,15 @@ export default function NewRunPage() {
     const ready = pools.filter(p => p.status === 'ready')
     if (ready.length === 1) setPoolId(prev => prev ?? ready[0].id)
   }, [pools])
+
+  // Start on the target of the run being re-run, else the last target used, if
+  // it still exists; with a single target, on that one.
+  useEffect(() => {
+    if (!targets) return
+    const preferred = location.state?.targetId ?? readLastTargetId()
+    setTargetId(prev => (targets.some(t => t.id === prev) ? prev : pickDefaultTargetId(targets, preferred)))
+  }, [targets])
+  const target = targets?.find(t => t.id === targetId) || null
 
   const initialDriverContent = fromDriverLibrary
     ? location.state.driverContent
@@ -270,7 +281,8 @@ export default function NewRunPage() {
 
   const readyPools = pools.filter(p => p.status === 'ready')
   const notReady   = !poolId
-  const noCluster  = !hasClusterConfig
+  const noTargets  = targets !== undefined && !hasTargets
+  const noTarget   = !target
   const blockMessage = readyPools.length === 0
     ? 'No worker pools are available. Create one on the Cluster page before launching a run.'
     : 'Select a worker pool below to launch a run.'
@@ -292,7 +304,7 @@ export default function NewRunPage() {
 
   async function handleSubmit(e) {
     e.preventDefault()
-    if (notReady || noCluster) return
+    if (notReady || noTarget) return
     if (!driverYaml.trim() || !workloadYaml.trim()) {
       setError('Driver and Workload configuration are required.')
       return
@@ -323,7 +335,9 @@ export default function NewRunPage() {
           workload_parameter_axes,
           driver_parameter_axes,
           pool_id:             poolId,
+          target_id:           target.id,
         })
+        rememberTargetId(target.id)
         const runs = await getSweepRuns(sweep.id)
         navigate(runs.length > 0 ? `/runs/${runs[0].id}` : `/sweeps/${sweep.id}`)
       } else {
@@ -332,7 +346,9 @@ export default function NewRunPage() {
           driver_content:   driverYaml,
           workload_content: workloadYaml,
           pool_id:          poolId,
+          target_id:        target.id,
         })
+        rememberTargetId(target.id)
         navigate(`/runs/${run.id}`)
       }
     } catch (err) {
@@ -354,11 +370,40 @@ export default function NewRunPage() {
       <div className="card mb-20">
         <div className="card-header">
           <h2>New Run</h2>
-          <button type="submit" className="btn btn-launch" disabled={submitting || notReady || noCluster}>
+          <button type="submit" className="btn btn-launch" disabled={submitting || notReady || noTarget}>
             {submitting ? <><span className="spinner" /> Launching…</> : launchLabel}
           </button>
         </div>
         <div className="card-body">
+          {noTargets && (
+            <div className="alert alert-warning mb-16">
+              There is no cluster to benchmark yet.{' '}
+              <Link to="/targets" style={{ color: 'var(--color-primary)' }}>Add a target</Link> first.
+            </div>
+          )}
+          {/* Target selector — which cluster this run benchmarks */}
+          {!noTargets && (
+            <div className="form-group mb-16" style={{ width: 'fit-content' }}>
+              <label className="form-label" htmlFor="run-target">Target <span style={{ color: '#ef4444' }}>*</span></label>
+              {targets === undefined ? (
+                <div className="text-muted text-small">Loading targets…</div>
+              ) : (
+                <select
+                  id="run-target"
+                  className="form-select"
+                  style={{ width: 'fit-content' }}
+                  value={targetId ?? ''}
+                  onChange={e => setTargetId(e.target.value ? Number(e.target.value) : null)}
+                >
+                  <option value="">— select a target —</option>
+                  {targets.map(t => (
+                    <option key={t.id} value={t.id}>{t.name} — {t.cluster.bootstrap_servers}</option>
+                  ))}
+                </select>
+              )}
+              <span className="form-hint">The cluster this run benchmarks. Changing it rebuilds the driver's connection settings.</span>
+            </div>
+          )}
           {notReady && <div className="alert alert-warning mb-16">{blockMessage}</div>}
           {/* Pool selector */}
           <div className="form-group mb-16" style={{ width: 'fit-content' }}>
@@ -386,12 +431,6 @@ export default function NewRunPage() {
               </select>
             )}
           </div>
-          {noCluster && (
-            <div className="alert alert-warning mb-16">
-              Configure cluster settings before launching a run.{' '}
-              <Link to="/settings" style={{ color: 'var(--color-primary)' }}>Go to Settings</Link>
-            </div>
-          )}
           <div className="form-group">
             <label className="form-label">Name (optional)</label>
             <input className="form-input" value={name} onChange={e => setName(e.target.value)}
@@ -507,7 +546,7 @@ export default function NewRunPage() {
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 20, rowGap: 6, marginBottom: 20 }}>
         <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderTop: '3px solid #3b82f6', borderRadius: 'var(--radius)', padding: 16 }}>
           <PanelHeader color="#3b82f6" label="Driver" onBrowse={() => setDrawerType('driver')} />
-          <DriverForm key={driverFormKey} onChange={setDriverYaml} initialYaml={driverInitOverride ?? initialDriverContent} />
+          <DriverForm key={driverFormKey} target={target} onChange={setDriverYaml} initialYaml={driverInitOverride ?? initialDriverContent} />
         </div>
         <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderTop: '3px solid #10b981', borderRadius: 'var(--radius)', padding: 16 }}>
           <PanelHeader color="#10b981" label="Workload" onBrowse={() => setDrawerType('workload')} />

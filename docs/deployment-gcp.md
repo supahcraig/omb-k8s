@@ -200,9 +200,12 @@ The Redpanda dashboard is pre-loaded under **Dashboards → Redpanda** in Grafan
 
 ---
 
-## 8. Configure cluster connectivity
+## 8. Add the cluster to benchmark (a target)
 
-Open **Settings** in the left sidebar, then the **Cluster Connectivity** tab.
+A **target** is a named cluster that runs are pointed at. A new install has none,
+and a run cannot start until one exists. Open the UI, click **Targets** in the
+left sidebar, then **Add target**. Give it a name, then fill in the
+**Cluster Connectivity** tab:
 
 | Field | Value |
 |-------|-------|
@@ -212,21 +215,26 @@ Open **Settings** in the left sidebar, then the **Cluster Connectivity** tab.
 | SASL mechanism | SCRAM-SHA-256 for Redpanda Cloud. SCRAM-SHA-256, SCRAM-SHA-512, or PLAIN for self-managed. |
 | Username / Password | Your broker credentials. |
 
-Click **Save**.
+Click **Test connection** to confirm the brokers are reachable (it tests what is in the form, before anything is saved), then **Save**.
 
 ---
 
-## 9. Configure Prometheus
+## 9. Configure broker metrics (optional)
 
-Open **Settings → Prometheus** tab. Toggle **Enable Prometheus** on and click **Save**.
+Worker CPU, memory and network charts on the run detail page need no setup.
 
-This enables worker CPU, memory, and throttle metrics in run detail charts.
+To populate the Grafana Redpanda dashboard with broker-side metrics (produce/fetch
+latency, throughput, partition health), edit the target and open its
+**Prometheus** tab:
 
-**For Redpanda Cloud (BYOC):** To populate the Grafana Redpanda dashboard with
-broker-side metrics, also paste your BYOC Prometheus scrape YAML into the
-**Scrape YAML** field and save. Redpanda Cloud provides this YAML in the console
-under **Monitoring**. The control plane syncs it automatically to the in-cluster
-Prometheus — no kubectl required.
+- **Self-hosted:** enter the brokers' metrics addresses in **Scrape Targets**
+  (for example `broker-1:9644,broker-2:9644`).
+- **Redpanda Cloud (BYOC):** paste the Prometheus scrape YAML from the console
+  (under **Monitoring**) into **Scrape Config YAML**.
+
+Click **Save**. The control plane syncs it to the in-cluster Prometheus — no kubectl
+required — and labels the metrics with the target's name, which the dashboard's
+**Target** dropdown filters on.
 
 ---
 
@@ -255,7 +263,7 @@ kubectl scale statefulset omb-worker -n omb --replicas=<N>
 1. Click **New Run** in the left sidebar.
 2. Fill in the **Driver** panel:
    - Select `Redpanda` or `Kafka` as the driver type.
-   - The form pre-fills seed brokers, TLS, and SASL from Settings automatically.
+   - Seed brokers, TLS, and SASL come from the **Target** selected at the top of the page.
 3. Fill in the **Workload** panel:
    - Set topics, partitions, producers, consumers, and message size as appropriate.
    - `sampleRateMillis` defaults to `1000` (one stat line per second) for good live chart resolution.

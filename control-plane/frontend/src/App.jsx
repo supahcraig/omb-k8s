@@ -10,6 +10,7 @@ import NewSweepPage from './pages/NewSweepPage.jsx'
 import SweepDetailPage from './pages/SweepDetailPage.jsx'
 import WorkloadLibraryPage from './pages/WorkloadLibraryPage.jsx'
 import SettingsPage from './pages/SettingsPage.jsx'
+import TargetsPage from './pages/TargetsPage.jsx'
 import ClusterPage from './pages/ClusterPage.jsx'
 import TimelinePage from './pages/TimelinePage.jsx'
 
@@ -27,6 +28,7 @@ export default function App() {
               <Route path="/sweeps/new" element={<NewSweepPage />} />
               <Route path="/sweeps/:id" element={<SweepDetailPage />} />
               <Route path="/workloads" element={<WorkloadLibraryPage />} />
+              <Route path="/targets" element={<TargetsPage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/cluster" element={<ClusterPage />} />
               <Route path="/timeline" element={<TimelinePage />} />

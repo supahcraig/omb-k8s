@@ -32,7 +32,7 @@ Single runs are the starting point for any engagement. Use them to:
 ### Launching a single run
 
 1. Go to **Benchmark Runs → New Run**
-2. Fill in the Driver form (broker address, TLS/SASL — pre-filled from Settings)
+2. Choose the Target, then fill in the Driver form (broker address, TLS/SASL — taken from the selected target)
 3. Fill in the Workload form (message size, producer rate, duration)
 4. Optionally select a config from the library via **Browse library** in each panel header
 5. Select a **Worker Pool** from the dropdown (auto-selected if only one ready pool exists)

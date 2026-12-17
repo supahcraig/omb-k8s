@@ -18,6 +18,7 @@ function fmt(n, digits = 1) {
 const COLS = [
   { key: 'id',               label: 'ID',           num: false },
   { key: 'name',             label: 'Name',         num: false },
+  { key: 'target_name',      label: 'Target',       num: false },
   { key: 'status',           label: 'Status',       num: false },
   { key: 'started_at',       label: 'Started',      num: false },
   { key: 'completed_at',     label: 'Completed',    num: false },
@@ -121,6 +122,7 @@ export default function SweepsPage() {
                 >
                   <td>#{s.id}</td>
                   <td>{s.name}</td>
+                  <td>{s.target_name || <span className="text-muted">—</span>}</td>
                   <td><SweepStatusBadge status={s.status} /></td>
                   <td className="text-small text-muted">
                     {s.started_at ? new Date(s.started_at).toLocaleString() : '—'}

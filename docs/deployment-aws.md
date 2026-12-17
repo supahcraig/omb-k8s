@@ -208,9 +208,12 @@ The Redpanda dashboard is pre-loaded under **Dashboards → Redpanda** in Grafan
 
 ---
 
-## 8. Configure cluster connectivity
+## 8. Add the cluster to benchmark (a target)
 
-Open the UI, click **Settings** in the left sidebar, then select the **Cluster** tab.
+A **target** is a named cluster that runs are pointed at. A new install has none,
+and a run cannot start until one exists. Open the UI, click **Targets** in the
+left sidebar, then **Add target**. Give it a name, then fill in the
+**Cluster Connectivity** tab:
 
 | Field | Value |
 |-------|-------|
@@ -220,7 +223,7 @@ Open the UI, click **Settings** in the left sidebar, then select the **Cluster**
 | SASL Mechanism | SCRAM-SHA-256 for Redpanda Cloud. SCRAM-SHA-256, SCRAM-SHA-512, or PLAIN for self-managed (match your broker config). |
 | Username / Password | Your broker credentials. |
 
-Click **Save**.
+Click **Test connection** to confirm the brokers are reachable (it tests what is in the form, before anything is saved), then **Save**.
 
 > **Troubleshooting:** If benchmark runs fail immediately with a connection error,
 > verify VPC peering routes are in place (`terraform output` should show no errors)
@@ -230,19 +233,22 @@ Click **Save**.
 
 ---
 
-## 9. Configure Prometheus
+## 9. Configure broker metrics (optional)
 
-1. Click **Settings** in the left sidebar.
-2. Select the **Prometheus** tab.
-3. Toggle Prometheus scraping **on** and click **Save**.
+Worker CPU, memory and network charts on the run detail page need no setup.
 
-This enables worker CPU, memory, and throttle metrics in run detail charts.
+To populate the Grafana Redpanda dashboard with broker-side metrics (produce/fetch
+latency, throughput, partition health), edit the target and open its
+**Prometheus** tab:
 
-**For Redpanda Cloud (BYOC):** To populate the Grafana Redpanda dashboard with
-broker-side metrics (produce/fetch latency, throughput, partition health), also
-paste your BYOC Prometheus scrape YAML into the **Scrape YAML** field and save.
-Redpanda Cloud provides this YAML in the console under **Monitoring**. The control
-plane syncs it automatically to the in-cluster Prometheus — no kubectl required.
+- **Self-hosted:** enter the brokers' metrics addresses in **Scrape Targets**
+  (for example `broker-1:9644,broker-2:9644`).
+- **Redpanda Cloud (BYOC):** paste the Prometheus scrape YAML from the console
+  (under **Monitoring**) into **Scrape Config YAML**.
+
+Click **Save**. The control plane syncs it to the in-cluster Prometheus — no kubectl
+required — and labels the metrics with the target's name, which the dashboard's
+**Target** dropdown filters on.
 
 ---
 
@@ -280,8 +286,8 @@ is unreachable — use the restart button (↺) on that row to clear any stuck s
 1. Open the UI at the LoadBalancer hostname from Section 7.
 2. Click **New Run** in the left sidebar.
 3. Enter a run name (e.g. `acme-baseline-1`).
-4. Fill in the **Driver** panel — the cluster connectivity fields are pre-populated
-   from Settings; adjust producer/consumer counts and acknowledgements as needed.
+4. Choose the **Target** at the top of the page, then fill in the **Driver** panel —
+   its connection settings come from the selected target; adjust producer/consumer counts and acknowledgements as needed.
 5. Fill in the **Workload** panel — set topics, partitions, message size,
    `producerRate`, and duration.
 6. Click **Run**.

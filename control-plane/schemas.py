@@ -68,6 +68,8 @@ class RunListItem(BaseModel):
     completed_at: Optional[datetime] = None
     sweep_id: Optional[int] = None
     sweep_name: Optional[str] = None
+    target_id: Optional[int] = None
+    target_name: Optional[str] = None  # snapshot from creation; None on runs that predate targets
     # Key summary metric fields for table display
     publish_rate_avg: Optional[float] = None
     publish_latency_avg: Optional[float] = None
@@ -94,6 +96,8 @@ class RunOut(BaseModel):
     sweep_id: Optional[int] = None
     sweep_params: Optional[str] = None
     error_message: Optional[str] = None
+    target_id: Optional[int] = None
+    target_name: Optional[str] = None  # snapshot from creation; None on runs that predate targets
     metrics: Optional[MetricsOut] = None
 
     model_config = {"from_attributes": True}
@@ -113,6 +117,7 @@ class SweepCreate(BaseModel):
     workload_content: str
     driver_base_content: str
     pool_id: str
+    target_id: Optional[int] = None  # may be omitted only when exactly one target exists
 
     @property
     def effective_workload_axes(self) -> Dict[str, Any]:
@@ -130,6 +135,8 @@ class SweepOut(BaseModel):
     cooldown_seconds: int
     started_at: Optional[datetime] = None
     completed_at: Optional[datetime] = None
+    target_id: Optional[int] = None
+    target_name: Optional[str] = None
     best_publish_p99: Optional[float] = None
     best_publish_p999: Optional[float] = None
     best_e2e_p99: Optional[float] = None
@@ -203,7 +210,7 @@ class DriverUpdate(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Settings — Cluster & Prometheus config
+# Targets — the clusters being benchmarked
 # ---------------------------------------------------------------------------
 
 
@@ -216,7 +223,7 @@ class ClusterConfig(BaseModel):
     sasl_enabled: bool = False
     sasl_mechanism: Optional[str] = None   # SCRAM-SHA-256 | SCRAM-SHA-512 | PLAIN
     sasl_username: Optional[str] = None
-    sasl_password: Optional[str] = None    # never returned in GET responses
+    sasl_password: Optional[str] = None    # returned on read: DriverForm embeds it (see CLAUDE.md)
 
 
 class PrometheusConfig(BaseModel):
@@ -226,6 +233,34 @@ class PrometheusConfig(BaseModel):
     scrape_targets: Optional[List[str]] = None  # self-hosted, comma-separated
 
 
+class TargetIn(BaseModel):
+    name: str
+    zones: Optional[List[str]] = None  # free text; stored and displayed only
+    cluster: ClusterConfig
+    prometheus: Optional[PrometheusConfig] = None
+
+
+class ConnectionTestIn(BaseModel):
+    """Cluster settings to test before they are saved."""
+    cluster: ClusterConfig
+    target_id: Optional[int] = None  # when editing: whose saved password to fall back on
+
+
+class TargetOut(BaseModel):
+    id: int
+    name: str
+    zones: List[str] = []
+    cluster: ClusterConfig
+    prometheus: Optional[PrometheusConfig] = None
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+
+# ---------------------------------------------------------------------------
+# Settings
+# ---------------------------------------------------------------------------
+
+
 class BenchmarkBehaviorConfig(BaseModel):
     # Minutes to keep concurrent worker pools warm after a run completes.
     # 0 = Manual only (no automatic teardown).
@@ -233,8 +268,6 @@ class BenchmarkBehaviorConfig(BaseModel):
 
 
 class SettingsOut(BaseModel):
-    cluster: Optional[ClusterConfig] = None
-    prometheus: Optional[PrometheusConfig] = None
     benchmark_behavior: Optional[BenchmarkBehaviorConfig] = None
 
 
