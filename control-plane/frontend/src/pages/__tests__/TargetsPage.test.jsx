@@ -95,6 +95,25 @@ describe('TargetsPage', () => {
     expect(api.testTargetConnection).toHaveBeenCalledWith(1)
   })
 
+  it('opens a target for editing when its row is clicked', async () => {
+    renderPage()
+
+    fireEvent.click(await screen.findByText('alpha-broker:9092'))
+
+    expect(await screen.findByText('Edit alpha')).toBeTruthy()
+    expect(screen.getByLabelText(/^name/i).value).toBe('alpha')
+  })
+
+  it('does not open the editor when a button in the row is clicked', async () => {
+    api.testTargetConnection.mockResolvedValue({ success: true, message: 'Successfully connected.' })
+    renderPage()
+
+    fireEvent.click(await screen.findByRole('button', { name: /test alpha/i }))
+
+    await screen.findByText(/successfully connected/i)
+    expect(screen.queryByText('Edit alpha')).toBeNull()
+  })
+
   it('tests a new target from the form before it is saved', async () => {
     api.testClusterConnection.mockResolvedValue({ success: true, message: 'Successfully connected to broker at g1:9092.' })
     renderPage()

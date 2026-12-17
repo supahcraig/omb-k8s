@@ -116,7 +116,8 @@ export default function TargetsPage() {
             ) : targets.map(target => {
               const result = testResults[target.id]
               return (
-                <tr key={target.id}>
+                <tr key={target.id} style={{ cursor: 'pointer' }} title={`Edit ${target.name}`}
+                  onClick={() => { setEditing(target); setNotice(null) }}>
                   <td style={{ fontWeight: 600 }}>{target.name}</td>
                   <td style={{ fontFamily: 'monospace', fontSize: 12 }}>
                     <span>{target.cluster.bootstrap_servers}</span>
@@ -129,7 +130,8 @@ export default function TargetsPage() {
                   </td>
                   <td>{formatZones(target.zones)}</td>
                   <td className="text-muted text-small">{metricsSummary(target.prometheus)}</td>
-                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                  {/* Buttons act on their own; a click here must not also open the editor. */}
+                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap', cursor: 'default' }} onClick={e => e.stopPropagation()}>
                     <button type="button" className="btn btn-secondary btn-sm" aria-label={`Test ${target.name}`}
                       onClick={() => handleTest(target)} disabled={testing === target.id}>
                       {testing === target.id ? 'Testing…' : 'Test connection'}
