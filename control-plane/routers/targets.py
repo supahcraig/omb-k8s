@@ -166,6 +166,18 @@ def _clean_zones(zones: Optional[list]) -> Optional[str]:
     return json.dumps(cleaned) if cleaned else None
 
 
+def _log_saved(target: Target, body: TargetIn) -> None:
+    """Record what kind of scrape config a save carried, never its contents."""
+    sent = body.prometheus
+    if sent is None:
+        kind = "none sent"
+    elif sent.mode == "byoc":
+        kind = f"scrape YAML ({len(sent.scrape_yaml or '')} chars)"
+    else:
+        kind = f"{len(sent.scrape_targets or [])} scrape target(s)"
+    logger.info("Saved target %d %r: broker metrics %s", target.id, target.name, kind)
+
+
 async def _name_taken(db: AsyncSession, name: str, except_id: Optional[int]) -> bool:
     stmt = select(Target.id).where(Target.name == name)
     if except_id is not None:
@@ -257,6 +269,7 @@ async def create_target(body: TargetIn, db: AsyncSession = Depends(get_db)):
     await db.refresh(target)
 
     await scrape_config.sync_scrape_secret_from_db(db)
+    _log_saved(target, body)
     return _target_out(target)
 
 
@@ -329,6 +342,7 @@ async def update_target(target_id: int, body: TargetIn, db: AsyncSession = Depen
 
     # The omb_target label carries the name, so a rename also needs a rebuild.
     await scrape_config.sync_scrape_secret_from_db(db)
+    _log_saved(target, body)
     return _target_out(target)
 
 

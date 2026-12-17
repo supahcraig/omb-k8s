@@ -122,6 +122,15 @@ describe('TargetsPage', () => {
     expect(body.prometheus.scrape_yaml).toBe(yaml)
   })
 
+  it('says on save whether the target has broker metrics', async () => {
+    api.createTarget.mockResolvedValue({ ...alpha, id: 2, name: 'gamma', prometheus: null })
+    await openNewTargetWithBroker()
+
+    fireEvent.click(screen.getByRole('button', { name: /^save/i }))
+
+    expect(await screen.findByText(/"gamma" added without broker metrics/i)).toBeTruthy()
+  })
+
   it('refuses a URL in scrape targets instead of saving something Prometheus cannot scrape', async () => {
     await openNewTargetWithBroker()
 

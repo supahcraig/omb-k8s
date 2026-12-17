@@ -10,6 +10,13 @@ function metricsSummary(prometheus) {
   return n ? `${n} scrape target${n !== 1 ? 's' : ''}` : '—'
 }
 
+// Said on every save, so a scrape config that did not make it is noticed at once.
+function metricsNote(saved) {
+  return saved?.prometheus?.scrape_yaml || saved?.prometheus?.scrape_targets?.length
+    ? ' with broker metrics'
+    : ' without broker metrics (nothing is set on the Prometheus tab)'
+}
+
 // What the in-cluster Prometheus says about a target's metrics. `health` is
 // undefined when Prometheus could not be asked; then only what is saved is shown.
 function ScrapeStatus({ prometheus, health }) {
@@ -69,10 +76,10 @@ export default function TargetsPage() {
   async function handleSave(body) {
     if (editing === 'new') {
       const created = await createTarget(body)
-      setNotice({ type: 'success', text: `Target "${created.name}" added.` })
+      setNotice({ type: 'success', text: `Target "${created.name}" added${metricsNote(created)}.` })
     } else {
       const updated = await updateTarget(editing.id, body)
-      setNotice({ type: 'success', text: `Target "${updated.name}" saved.` })
+      setNotice({ type: 'success', text: `Target "${updated.name}" saved${metricsNote(updated)}.` })
       setTestResults(prev => { const next = { ...prev }; delete next[editing.id]; return next })
     }
     setEditing(null)
