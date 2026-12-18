@@ -256,6 +256,9 @@ private address it shows into **Cluster manager address** and click **Test**.
 The cluster manager does not run on Azure, so on this cloud the section is for information only. The range shown is the AKS node subnet (Terraform output `caller_cidrs`); with Azure CNI, pods take their addresses from it. See "Linking to the cluster manager" in
 [running-benchmarks.md](running-benchmarks.md).
 
+**Import from cluster manager** on the Targets page needs a reachable cluster
+manager, so on Azure add targets by hand.
+
 > **VNet peering:** Worker pods communicate with brokers over the internal VNet peering connection established by Terraform. Use private IPs or internal DNS names, not public endpoints. If peering was skipped (`target_vnet_id = ""`), brokers must be reachable over the public internet.
 
 ---

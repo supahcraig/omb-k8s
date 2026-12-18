@@ -241,6 +241,12 @@ private address it shows into **Cluster manager address** and click **Test**.
 On AWS the ranges are the private subnets (Terraform output `caller_cidrs`), not the whole VPC range: pods take their addresses from those subnets. See "Linking to the cluster manager" in
 [running-benchmarks.md](running-benchmarks.md).
 
+Once linked, add its clusters with **Import from cluster manager** on the
+**Targets** page instead of typing their addresses. Runs refresh an imported
+target's brokers and scrape targets by themselves when they start; see
+"Importing a cluster from the cluster manager" in
+[running-benchmarks.md](running-benchmarks.md).
+
 > **Troubleshooting:** If benchmark runs fail immediately with a connection error,
 > verify VPC peering routes are in place (`terraform output` should show no errors)
 > and that the broker security group allows inbound traffic from the OMB VPC CIDR

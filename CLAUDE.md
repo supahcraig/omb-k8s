@@ -49,6 +49,24 @@ is the only code that calls it and its one request helper sends GET; never add
 another verb or call it from anywhere else. Tests use the `cluster_manager`
 fixture, which fails a test that sends anything but GET.
 
+**Refresh of an imported target replaces only `bootstrap_servers`,
+`scrape_targets` and `zones`.** A target imported from the cluster manager has
+a `source` (JSON: `kind`, `cluster_id`, `cluster_name`, `refreshed_at`); one made
+by hand has none and never calls the cluster manager. The name, TLS, SASL and
+anything else the user edited are never overwritten. A refresh writes nothing
+when the cluster is gone, not running or has no brokers; it keeps stored scrape
+targets when the cluster reports none, keeps zones when it has no zone, and does
+not touch BYOC scrape YAML. A `PUT` that omits `source` keeps the stored one.
+
+**A refresh must never be the reason a run fails.** `refresh_for_launch` runs in
+`create_run` and `create_sweep` before anything is stored, is bounded by
+`LAUNCH_REFRESH_SECONDS`, and never raises: a failure is logged, stored as
+`runs.launch_warning` (the run page shows it) and the run uses the stored values.
+Because the driver YAML carries the brokers, it also rewrites `bootstrap.servers`
+there, but only when the line still holds the target's old brokers; a value typed
+by hand is kept, with a warning. A sweep refreshes once, when it is created,
+because all of its runs are created then.
+
 **The control plane is told its own network; it does not discover it.**
 Terraform outputs (`region`, `vpc_id`, `caller_cidrs`) go through `make deploy`
 and `controlPlane.network.*` into `OMB_CLOUD`, `OMB_REGION`, `OMB_VPC_ID` and
@@ -98,6 +116,12 @@ the target of the run being re-run, else the last target used
 targets and no history it starts empty on purpose, so a run is never pointed at
 a cluster by accident. `SettingsContext` exposes `targets` / `hasTargets`; the
 gate is "add a target first".
+
+**Import opens `TargetForm` on an unsaved draft with a fresh `key`.**
+`ClusterSection` and `PrometheusSection` read `initial` only when they mount, so
+TargetsPage bumps `formKey` for every draft and after a form Refresh (which saves
+and reopens the form on the refreshed target). `TargetForm` sends
+`initial.source` back on save.
 
 **The cluster and Prometheus form sections live in `components/TargetForm.jsx`**
 (moved from SettingsPage). Each reports its config to the parent through
