@@ -40,6 +40,16 @@ spec:
               value: {{ .Values.worker.port | quote }}
             - name: PROMETHEUS_URL
               value: "http://{{ .Release.Name }}-kube-prometheus-stack-prometheus.{{ .Release.Namespace }}.svc.cluster.local:9090"
+            {{- /* `default dict`: a release upgraded with --reuse-values has no network block. */}}
+            {{- $net := .Values.controlPlane.network | default dict }}
+            - name: OMB_CLOUD
+              value: {{ $net.cloud | default "" | quote }}
+            - name: OMB_REGION
+              value: {{ $net.region | default "" | quote }}
+            - name: OMB_VPC_ID
+              value: {{ $net.vpcId | default "" | quote }}
+            - name: OMB_CALLER_CIDRS
+              value: {{ join "," ($net.callerCidrs | default list) | quote }}
             {{- if .Values.controlPlane.encryptionKey }}
             - name: ENCRYPTION_KEY
               valueFrom:

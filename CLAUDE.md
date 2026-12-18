@@ -43,6 +43,37 @@ target being scraped. The target's name travels in the `omb_target` label.
 After replacing `charts/omb/dashboards/redpanda.json`, re-run
 `scripts/dashboard_target_filter.py`; a test fails if a query is unfiltered.
 
+**OMB only ever reads from the cluster manager.** The Redpanda cluster manager's
+API has no login and can bring clusters up and down. `services/cluster_manager.py`
+is the only code that calls it and its one request helper sends GET; never add
+another verb or call it from anywhere else. Tests use the `cluster_manager`
+fixture, which fails a test that sends anything but GET.
+
+**The control plane is told its own network; it does not discover it.**
+Terraform outputs (`region`, `vpc_id`, `caller_cidrs`) go through `make deploy`
+and `controlPlane.network.*` into `OMB_CLOUD`, `OMB_REGION`, `OMB_VPC_ID` and
+`OMB_CALLER_CIDRS`. All are optional and default to empty ("unknown" in the UI):
+local development and installs made before the outputs existed must still start
+and still deploy, so `make deploy` falls back to empty for a missing output. Do
+not make any of them required.
+
+**`caller_cidrs` must be the narrowest correct ranges,** because the user pastes
+them into the cluster manager and a caller there gets its whole API. AWS: the
+private subnets, never the VPC range. GCP: the node subnet plus the pod range
+read from the cluster (`cluster_ipv4_cidr`), not `var.pod_cidr`, which the
+cluster is not told to use. Azure: the AKS node subnet, for information only
+(the cluster manager does not run on Azure).
+
+**Three names on the Settings page are fixed** because the cluster manager's own
+screen and README use them: the section "This install's network", the field
+"Cluster manager address", and "Settings, API callers" for the place in the
+cluster manager. Do not reword them.
+
+**The cluster manager Test reports a different network as information, not as an
+error.** "Same network" is claimed only when cloud and VPC ID match exactly. A
+peered network is legitimate and the two tools may format a VPC's ID differently.
+The Test checks the address as typed, before it is saved, like the target form.
+
 **SASL password is stored plaintext in SQLite.** Encryption was removed because
 the password ends up in a k8s ConfigMap anyway — encryption provided no real
 security benefit and caused runs to break silently after pod restarts due to
@@ -70,8 +101,13 @@ gate is "add a target first".
 
 **The cluster and Prometheus form sections live in `components/TargetForm.jsx`**
 (moved from SettingsPage). Each reports its config to the parent through
-`onChange`; the Targets page saves the target as a whole. SettingsPage holds
-benchmark behaviour only and currently has nothing to configure.
+`onChange`; the Targets page saves the target as a whole. SettingsPage holds the
+link to the cluster manager (this install's network, the cluster manager
+address) and benchmark behaviour, which currently has nothing to configure.
+
+**Copy buttons go through `lib/copyText.js`, not `navigator.clipboard` directly.**
+The UI is served over plain HTTP, where browsers do not provide the clipboard
+API; `copyText` falls back to a hidden textarea.
 
 **New Run and New Sweep share a single page at `/runs/new`.** A pill toggle enables
 the Parameter Sweep section. `/sweeps/new` redirects here for backward compatibility.

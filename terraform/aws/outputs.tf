@@ -43,6 +43,11 @@ output "region" {
   value       = var.region
 }
 
+output "caller_cidrs" {
+  description = "Ranges the OMB control-plane pods call from (the private subnets; pods take their addresses from them). `make deploy` shows these on the Settings page, to be entered in the Redpanda cluster manager under Settings, API callers."
+  value       = local.private_subnet_cidrs
+}
+
 output "kubeconfig_command" {
   description = "Run this command to configure kubectl after apply"
   value       = "aws eks update-kubeconfig --region ${var.region} --name ${local.cluster_name}"

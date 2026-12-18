@@ -24,9 +24,13 @@ export const getWorkerStatus = () => request('GET', '/workers/status')
 export const scaleWorkers = (replicas) => request('POST', '/workers/scale', { replicas })
 export const getWorkerResources = () => request('GET', '/workers/resources')
 
-// Settings (benchmark behaviour only; clusters live under Targets)
+// Settings: benchmark behaviour and the cluster manager address (clusters live under Targets)
 export const getSettings = () => request('GET', '/settings')
 export const updateSettings = (body) => request('PUT', '/settings', body)
+// { cloud, region, vpc_id, caller_cidrs }: this install's network; empty values mean unknown.
+export const getNetwork = () => request('GET', '/settings/network')
+// Tests the address as typed (not saved). Always resolves with { success, message, steps, ... }.
+export const testClusterManager = (address) => request('POST', '/settings/cluster-manager/test', { address })
 
 // Targets — the clusters that can be benchmarked
 export const listTargets = () => request('GET', '/targets')

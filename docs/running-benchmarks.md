@@ -114,6 +114,48 @@ and are rebuilt when you change the selection.
 Cluster page, then launch one run per target, each on its own pool. Each run
 cleans up only its own topics, on its own target.
 
+### Linking to the cluster manager
+
+If your clusters are made by the Redpanda cluster manager, link the two tools so
+OMB's backend can read from it. The link is set up once per install, on the
+**Settings** page. You carry three things between the two screens by hand, and
+each screen shows what the other one needs, with a copy button.
+
+1. In OMB, open **Settings**. The section **This install's network** shows this
+   install's cloud, region, VPC ID and its ranges, one per line.
+2. In the cluster manager, open **Settings, API callers** and add each of those
+   ranges as a caller. A caller there gets the cluster manager's whole API, which
+   has no login and can bring clusters up and down, so add only these ranges and
+   nothing wider.
+3. A minute or two after the first caller is added, the cluster manager shows
+   its private address in the same place (for example `http://10.3.0.9`).
+4. Back in OMB, paste it into **Cluster manager address**, click **Test**, then
+   **Save**. `http://` is added and a trailing slash dropped for you.
+
+**Test** tests what is typed, before it is saved. On success it shows the cluster
+manager's cloud, region and VPC ID beside this install's. It says "same network"
+only when the cloud and VPC ID match exactly. If they differ it shows both and
+says so, which is not an error: a peered network is legitimate, and the two tools
+may write the same VPC's ID differently.
+
+When Test fails it says what failed (the connection was refused, it timed out, or
+something answered that is not a cluster manager) and then what to do, in order:
+
+1. Check the address is the private one shown in the cluster manager, Settings,
+   API callers.
+2. Add this install's ranges there as callers.
+3. If a caller was just added, wait a minute or two and test again.
+4. On GCP, confirm the cluster manager and this install are in the same region:
+   its private address only answers callers in its own region.
+
+The address only works if OMB's network can route to it: the same VPC, or a
+peered one.
+
+If **This install's network** shows "unknown", the values were not passed in at
+deploy time. Run `terraform apply` (it only adds outputs) and then
+`make deploy CLOUD=<cloud>`. OMB only ever reads from the cluster manager; it
+never changes anything there.
+
 ---
 
 ## Section 2: Scaling workers
@@ -638,6 +680,8 @@ aggregated metrics (p50/p99/etc.) — only the resolution of the live chart.
 | Run fails with "worker returned 500" | Run Detail log | Restart the offending worker pod |
 | PVC stuck in Pending | `kubectl -n omb get pvc` | Check StorageClass exists; EBS CSI addon required on EKS |
 | Settings not persisting across pod restarts | PV mount | Verify PersistentVolume is bound: `kubectl -n omb get pv` |
+| Settings shows "unknown" under This install's network | Values not passed at deploy | `terraform apply`, then `make deploy CLOUD=<cloud>` |
+| Cluster manager Test fails | Caller ranges, address, or routing | Follow the numbered steps the Test shows; see "Linking to the cluster manager" |
 | Charts show no Prometheus data | Run Detail | Check the Prometheus pod is running: `kubectl -n omb get pods` |
 | "Add a target first" on New Run | Targets page | Add the cluster you want to benchmark |
 | Grafana panels are empty for a target | Targets → Prometheus tab | Add the brokers' metrics endpoints; check the Target dropdown in Grafana |

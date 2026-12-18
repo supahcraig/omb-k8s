@@ -1,0 +1,167 @@
+"""Read-only client for the Redpanda cluster manager.
+
+The cluster manager's API has no login and can bring clusters up and down, so
+this module only ever sends GET. `_get` is the single place a request is made;
+do not add another verb here or call the cluster manager from anywhere else.
+"""
+import logging
+from typing import Any, Optional
+from urllib.parse import urlsplit
+
+import httpx
+
+from config import settings
+
+logger = logging.getLogger(__name__)
+
+# The address is private and nearby: a slow answer means it is not reachable.
+TIMEOUT_SECONDS = 5.0
+
+# Replaced in tests with a stand-in; None means a real network connection.
+_transport: Optional[httpx.AsyncBaseTransport] = None
+
+WHERE_TO_FIND_IT = "the cluster manager, Settings, API callers"
+
+
+class ClusterManagerError(Exception):
+    """A call to the cluster manager failed. `kind` is refused, timeout or not-cluster-manager."""
+
+    def __init__(self, kind: str, message: str):
+        super().__init__(message)
+        self.kind = kind
+        self.message = message
+
+
+def tidy_address(raw: Optional[str]) -> str:
+    """Normalise a typed address: add http:// when there is no scheme, drop trailing slashes.
+
+    Returns "" for nothing typed. Raises ValueError for something that cannot be
+    a cluster manager address.
+    """
+    address = (raw or "").strip()
+    if not address:
+        return ""
+    if "://" not in address:
+        address = "http://" + address
+    address = address.rstrip("/")
+    if any(ch.isspace() for ch in address):
+        raise ValueError("The address must not contain spaces.")
+    parts = urlsplit(address)
+    scheme = parts.scheme.lower()
+    if scheme not in ("http", "https"):
+        raise ValueError("The address must start with http:// or https://.")
+    if not parts.netloc:
+        raise ValueError("The address has no host.")
+    return scheme + address[len(parts.scheme):]
+
+
+def our_network() -> dict:
+    """This install's network, as passed in by `make deploy`. Empty values mean unknown."""
+    cidrs = [c.strip() for c in (settings.omb_caller_cidrs or "").split(",")]
+    return {
+        "cloud": (settings.omb_cloud or "").strip(),
+        "region": (settings.omb_region or "").strip(),
+        "vpc_id": (settings.omb_vpc_id or "").strip(),
+        "caller_cidrs": [c for c in cidrs if c],
+    }
+
+
+async def _get(base: str, path: str) -> Any:
+    """GET {base}{path} and return the parsed JSON. The only request this module makes."""
+    url = f"{base}{path}"
+    try:
+        async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS, transport=_transport) as client:
+            resp = await client.get(url)
+    except httpx.TimeoutException:
+        raise ClusterManagerError("timeout", f"{base} timed out after {TIMEOUT_SECONDS:g} seconds.")
+    except httpx.ConnectError as exc:
+        raise ClusterManagerError("refused", f"The connection to {base} was refused or could not be made ({exc}).")
+    except httpx.HTTPError as exc:
+        raise ClusterManagerError("refused", f"The request to {base} failed ({exc}).")
+
+    if resp.status_code != 200:
+        raise ClusterManagerError(
+            "not-cluster-manager",
+            f"{base} answered, but it is not a cluster manager ({path} returned HTTP {resp.status_code}).",
+        )
+    try:
+        return resp.json()
+    except ValueError:
+        raise ClusterManagerError(
+            "not-cluster-manager",
+            f"{base} answered, but it is not a cluster manager ({path} did not return JSON).",
+        )
+
+
+async def fetch_meta(base: str) -> dict:
+    """The cluster manager's own description of where it runs."""
+    meta = await _get(base, "/api/meta")
+    if not isinstance(meta, dict) or "cloud" not in meta or "vpc_id" not in meta:
+        raise ClusterManagerError(
+            "not-cluster-manager",
+            f"{base} answered, but it is not a cluster manager (/api/meta has no cloud or vpc_id).",
+        )
+    return meta
+
+
+def _steps(ours: dict) -> list:
+    """What to do when the cluster manager cannot be reached, in order."""
+    cidrs = ours["caller_cidrs"]
+    steps = [
+        f"Check the address is the private one shown in {WHERE_TO_FIND_IT}.",
+        (
+            f"Add these ranges as callers in {WHERE_TO_FIND_IT}: {', '.join(cidrs)}."
+            if cidrs else
+            f"Add this install's ranges as callers in {WHERE_TO_FIND_IT}. "
+            "They are listed under This install's network."
+        ),
+        "If a caller was just added, wait a minute or two and test again.",
+    ]
+    if ours["cloud"] == "gcp":
+        region = f" This install is in {ours['region']}." if ours["region"] else ""
+        steps.append(
+            "Confirm the cluster manager and this install are in the same region: "
+            f"on GCP its private address only answers callers in its own region.{region}"
+        )
+    return steps
+
+
+def _result(address: str, ours: dict, *, success: bool, message: str, failure: Optional[str] = None,
+            theirs: Optional[dict] = None, same_network: Optional[bool] = None, steps: Optional[list] = None) -> dict:
+    return {
+        "success": success, "address": address, "failure": failure, "message": message,
+        "theirs": theirs, "ours": ours, "same_network": same_network, "steps": steps or [],
+    }
+
+
+async def check_link(raw_address: Optional[str]) -> dict:
+    """Call the cluster manager's /api/meta and describe the outcome for the Settings page."""
+    ours = our_network()
+    try:
+        address = tidy_address(raw_address)
+    except ValueError as exc:
+        return _result((raw_address or "").strip(), ours, success=False, failure="bad-address", message=str(exc))
+    if not address:
+        return _result("", ours, success=False, failure="no-address",
+                       message=f"Enter the cluster manager address first. It is shown in {WHERE_TO_FIND_IT}.")
+
+    try:
+        meta = await fetch_meta(address)
+    except ClusterManagerError as exc:
+        logger.info("Cluster manager test failed (%s): %s", exc.kind, exc.message)
+        return _result(address, ours, success=False, failure=exc.kind, message=exc.message, steps=_steps(ours))
+
+    theirs = {key: str(meta.get(key) or "") for key in ("cloud", "region", "vpc_id")}
+    if not ours["cloud"] or not ours["vpc_id"]:
+        same, message = None, (
+            "The cluster manager answered. This install's own network is unknown, "
+            "so the two cannot be compared."
+        )
+    elif theirs["cloud"] == ours["cloud"] and theirs["vpc_id"] == ours["vpc_id"]:
+        same, message = True, "The cluster manager answered, and it is on the same network as this install."
+    else:
+        same, message = False, (
+            "The cluster manager answered. Its cloud or VPC ID differs from this install's. "
+            "That is expected if the two networks are peered, or if the two tools write the same VPC's ID differently."
+        )
+    return _result(address, ours, success=True, message=message, theirs=theirs, same_network=same)

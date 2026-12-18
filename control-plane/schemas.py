@@ -269,6 +269,42 @@ class BenchmarkBehaviorConfig(BaseModel):
 
 class SettingsOut(BaseModel):
     benchmark_behavior: Optional[BenchmarkBehaviorConfig] = None
+    # Private address of the Redpanda cluster manager. In a PUT, None leaves
+    # the stored address alone and "" clears it.
+    cluster_manager_address: Optional[str] = None
+
+
+class NetworkOut(BaseModel):
+    """This install's network. Empty values mean unknown."""
+    cloud: str = ""
+    region: str = ""
+    vpc_id: str = ""
+    caller_cidrs: list[str] = []
+
+
+class ClusterManagerTestIn(BaseModel):
+    # The address as typed; None tests the saved one.
+    address: Optional[str] = None
+
+
+class ClusterManagerNetwork(BaseModel):
+    cloud: str = ""
+    region: str = ""
+    vpc_id: str = ""
+
+
+class ClusterManagerTestOut(BaseModel):
+    success: bool
+    address: str
+    # refused, timeout, not-cluster-manager, no-address or bad-address.
+    failure: Optional[str] = None
+    message: str
+    theirs: Optional[ClusterManagerNetwork] = None
+    ours: NetworkOut
+    # True only when cloud and VPC ID match exactly; None when ours is unknown.
+    same_network: Optional[bool] = None
+    # On failure: what to do, in order.
+    steps: list[str] = []
 
 
 # ---------------------------------------------------------------------------
