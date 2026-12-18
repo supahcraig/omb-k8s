@@ -18,6 +18,16 @@ output "vpc_cidr" {
   value       = azurerm_virtual_network.main.address_space[0]
 }
 
+output "region" {
+  description = "Azure region"
+  value       = azurerm_resource_group.main.location
+}
+
+output "caller_cidrs" {
+  description = "Ranges the OMB control-plane pods call from: the AKS node subnet (with Azure CNI, pods take their addresses from it). Shown on the Settings page for information; the Redpanda cluster manager does not run on Azure."
+  value       = azurerm_subnet.aks.address_prefixes
+}
+
 output "kubeconfig" {
   description = "Raw kubeconfig content (sensitive)"
   value       = azurerm_kubernetes_cluster.main.kube_config_raw

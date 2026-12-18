@@ -64,6 +64,9 @@ kubeconfig: ## Fetch cluster credentials into terraform/CLOUD/kubeconfig
 	echo "$$cmd"; eval "$$cmd"; \
 	kubectl get nodes
 
+# The network values (region, vpc_id, caller_cidrs) are shown on the Settings
+# page. A state from before those outputs existed has none of them until the
+# next terraform apply, so tfout falls back to empty instead of failing.
 deploy: ## Install or upgrade the chart (safe to re-run; keeps worker count and allowed addresses)
 	@kubectl get nodes >/dev/null 2>&1 || { echo "Cannot reach the cluster. Run: make kubeconfig CLOUD=$(CLOUD)"; exit 1; }
 	@helm repo list 2>/dev/null | grep -q '^prometheus-community' \
@@ -82,6 +85,14 @@ deploy: ## Install or upgrade the chart (safe to re-run; keeps worker count and 
 	         --set "clusterAutoscaler.region=$$($(TF) output -raw region)" \
 	         --set "clusterAutoscaler.roleArn=$$($(TF) output -raw cluster_autoscaler_iam_role_arn)"); \
 	fi; \
+	tfout() { $(TF) output "$$@" 2>/dev/null || true; }; \
+	args+=(--set-string "controlPlane.network.cloud=$(CLOUD)" \
+	       --set-string "controlPlane.network.region=$$(tfout -raw region)" \
+	       --set-string "controlPlane.network.vpcId=$$(tfout -raw vpc_id)"); \
+	i=0; \
+	for c in $$(tfout -json caller_cidrs | tr -d '[]" \n' | tr ',' ' '); do \
+	  args+=(--set-string "controlPlane.network.callerCidrs[$$i]=$$c"); i=$$((i+1)); \
+	done; \
 	echo "UI allowed from: $$(echo $$cidrs | tr '\n' ' ')"; \
 	helm upgrade --install $(RELEASE) $(CHART) -n $(NAMESPACE) --create-namespace \
 	  -f $(VALUES) "$${args[@]}"
