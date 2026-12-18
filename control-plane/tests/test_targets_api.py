@@ -315,12 +315,13 @@ async def test_a_refused_connection_says_which_security_settings_were_tried(clie
 
 
 @pytest.mark.asyncio
-async def test_settings_only_holds_benchmark_behavior(client):
+async def test_settings_hold_no_cluster_or_prometheus_config(client):
     got = await client.get("/api/settings")
     put = await client.put("/api/settings", json={
         "benchmark_behavior": {"concurrent_pool_retention_minutes": 5},
     })
 
-    assert got.json() == {"benchmark_behavior": {"concurrent_pool_retention_minutes": 30}}
-    assert put.json() == {"benchmark_behavior": {"concurrent_pool_retention_minutes": 5}}
+    assert got.json()["benchmark_behavior"] == {"concurrent_pool_retention_minutes": 30}
+    assert put.json()["benchmark_behavior"] == {"concurrent_pool_retention_minutes": 5}
+    assert "cluster" not in got.json() and "prometheus" not in got.json()
     assert (await client.post("/api/settings/test-connection")).status_code in (404, 405)

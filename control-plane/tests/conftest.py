@@ -67,6 +67,55 @@ async def client(db, monkeypatch):
         yield c
 
 
+class ClusterManagerStandIn:
+    """Answers in place of a real cluster manager, and records every call made to it."""
+
+    BASE = "http://10.3.0.9"
+
+    def __init__(self):
+        self.requests = []          # (method, url)
+        self.fail = None            # an exception to raise for every call
+        self.responses = {
+            "/api/meta": {
+                "cloud": "aws", "region": "us-east-1", "vpc_id": "vpc-0aaa",
+                "zones": ["us-east-1a"], "project_id": "",
+            },
+        }
+
+    def handler(self, request):
+        import httpx
+
+        self.requests.append((request.method, str(request.url)))
+        if request.method != "GET":
+            return httpx.Response(405, json={"detail": "the stand-in only allows GET"})
+        if self.fail is not None:
+            raise self.fail
+        body = self.responses.get(request.url.path)
+        if body is None:
+            return httpx.Response(404, json={"detail": "Not Found"})
+        if isinstance(body, httpx.Response):
+            return body
+        return httpx.Response(200, json=body)
+
+
+@pytest.fixture
+def cluster_manager(monkeypatch):
+    """A stand-in cluster manager at ClusterManagerStandIn.BASE.
+
+    The cluster manager's API can bring clusters up and down and has no login,
+    so every test using this fails if anything other than a GET was sent.
+    """
+    import httpx
+
+    import services.cluster_manager
+
+    stand_in = ClusterManagerStandIn()
+    monkeypatch.setattr(services.cluster_manager, "_transport", httpx.MockTransport(stand_in.handler))
+    yield stand_in
+    not_get = [r for r in stand_in.requests if r[0] != "GET"]
+    assert not not_get, f"non-GET call(s) made to the cluster manager: {not_get}"
+
+
 def cluster(bootstrap="10.0.0.1:9092", **overrides):
     """A minimal cluster config body."""
     body = {"mode": "self-hosted", "bootstrap_servers": bootstrap}
