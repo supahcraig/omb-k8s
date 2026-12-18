@@ -357,11 +357,11 @@ Tables:
 
 | Table | Purpose |
 |-------|---------|
-| `runs` | One row per benchmark run. Stores status, driver/workload YAML snapshots, sweep linkage, timestamps, error message, and the target it ran against (`target_id`, `target_name`). |
+| `runs` | One row per benchmark run. Stores status, driver/workload YAML snapshots, sweep linkage, timestamps, error message, the target it ran against (`target_id`, `target_name`), and `launch_warning` (why an imported target was not refreshed when it started). |
 | `metrics` | One row per completed run. Aggregated and per-percentile latency and throughput values. |
 | `prometheus_samples` | One row per 15-second poll interval per run. Stores aggregate and per-pod CPU/memory. |
 | `sweeps` | One row per parameter sweep. Stores axes, cooldown, status, timestamps, and its target (`target_id`, `target_name`). |
-| `targets` | One row per cluster that can be benchmarked: unique `name`, `cluster` (ClusterConfig JSON), `prometheus` (stored scrape config JSON, nullable), `zones` (JSON list, display only). |
+| `targets` | One row per cluster that can be benchmarked: unique `name`, `cluster` (ClusterConfig JSON), `prometheus` (stored scrape config JSON, nullable), `zones` (JSON list, display only), `source` (JSON, nullable: the cluster manager cluster an imported target came from). |
 | `workloads` | Saved workload configs (bundled + user-saved). |
 | `settings` | Key/value store. Holds `benchmark_behavior` and `cluster_manager` (`{"address": ...}`). Cluster connectivity and scrape config moved to `targets`; old `cluster` and `prometheus` rows are ignored, not migrated. |
 
@@ -388,19 +388,19 @@ run and sweep says which one it used.
 - **The driver YAML carries the connection.** The frontend builds the driver's
   common config from the selected target, so the YAML in the run's ConfigMap is
   what the benchmark connects with. The backend does not check that hand-edited
-  YAML still matches the target.
+  YAML still matches the target. The one exception is the refresh of an
+  imported target at launch (below), which rewrites `bootstrap.servers`.
 - **Concurrency.** Two runs can execute at once, one per target, each on its own
   worker pool. Run topics are prefixed `omb-r{run_id}-`, so cleanup of one run
   cannot touch another's topics.
-- **Not built yet (do not assume):** zone-aware worker pools, importing targets
-  from the cluster manager (only the link to it exists, see below), per-target
+- **Not built yet (do not assume):** zone-aware worker pools, per-target
   networking. `zones` is stored and shown only.
 
 ### Link to the cluster manager
 
 Most targets are clusters made by a separate app, the Redpanda cluster manager.
-OMB's backend can call it over a private address. Part 1 (the link) is built;
-importing and refreshing targets from it is not.
+OMB's backend can call it over a private address, to import clusters as
+targets and to refresh them.
 
 - **Read only.** The cluster manager's API has no login and can bring clusters
   up and down. `services/cluster_manager.py` is the only code that calls it, and
@@ -431,6 +431,41 @@ importing and refreshing targets from it is not.
   `same_network` is true only when cloud and VPC ID match exactly, and null when
   this install's own network is unknown. A different network is reported as
   information, not as a failure.
+
+### Import and refresh from the cluster manager
+
+The cluster manager's API calls used: `GET /api/clusters` (each with `id`,
+`name`, `state`, `zone`) and `GET /api/clusters/{id}/connection`
+(`seed_brokers` and `scrape_targets`, comma-separated strings that may be empty
+while a cluster starts). Its clusters use no TLS and no SASL.
+
+- **`targets.source`** is JSON (`kind` `"cluster-manager"`, `cluster_id`,
+  `cluster_name`, `refreshed_at`) or null for a target made by hand. It is in
+  `TargetIn` and `TargetOut`; a `PUT` that omits it keeps the stored one.
+- **`GET /api/targets/import/clusters`** lists the clusters with `running` and
+  `imported_as` (the target whose `source.cluster_id` matches). 409 with no
+  address, 502 when the cluster manager fails.
+- **`GET /api/targets/import/clusters/{id}/draft`** returns a `TargetIn`, not
+  saved: name from the cluster, `zones` from `zone`, self-hosted,
+  `bootstrap_servers` from `seed_brokers`, `scrape_targets` as a list, TLS and
+  SASL off, `source` filled in. 409 for a cluster that is gone, not running, or
+  has no seed brokers. The frontend opens `TargetForm` on it with a fresh `key`,
+  because `ClusterSection` and `PrometheusSection` read `initial` only on mount.
+- **`POST /api/targets/{id}/refresh`** (`_refresh` in `routers/targets.py`)
+  replaces only `bootstrap_servers`, `scrape_targets` and `zones`, rebuilds the
+  scrape config, and returns `refreshed`, `message`, `changes` (field, before,
+  after), `notes` and the target. It writes nothing when the cluster is gone,
+  not running, or has no brokers, or the cluster manager cannot be reached. It
+  keeps the stored scrape targets when the cluster reports none, keeps the zones
+  when the cluster has no zone, and does not touch BYOC scrape YAML.
+- **At launch**, `refresh_for_launch` runs in `create_run` and `create_sweep`
+  before anything is stored, for targets with a `source` only (others never
+  call the cluster manager). It is bounded by `LAUNCH_REFRESH_SECONDS` and
+  never raises: any failure is logged, stored as `runs.launch_warning`, and the
+  run starts with the stored values. After a refresh it rewrites the driver
+  YAML's `bootstrap.servers` line only if it still holds the target's old
+  brokers; a value typed by hand is kept, with a warning. A sweep refreshes once
+  for all of its runs, because they are all created when it starts.
 
 ### ORM and async engine
 
@@ -809,7 +844,7 @@ the worker in a corrupt state.
 | `control-plane/database.py` | Async SQLite engine, `init_db()` with additive migrations |
 | `control-plane/routers/runs.py` | `POST /api/runs`, `launch_run()`, `_finish_run()` background task |
 | `control-plane/routers/sweeps.py` | `POST /api/sweeps`, `_execute_sweep()`, `_apply_params()` |
-| `control-plane/routers/targets.py` | `/api/targets` CRUD, test-connection, password handling, `resolve_target_for_new_run()` |
+| `control-plane/routers/targets.py` | `/api/targets` CRUD, test-connection, password handling, `resolve_target_for_new_run()`, import from and refresh by the cluster manager, `refresh_for_launch()` |
 | `control-plane/routers/settings.py` | `GET/PUT /api/settings` (`benchmark_behavior`, `cluster_manager_address`), `GET /api/settings/network`, `POST /api/settings/cluster-manager/test` |
 | `control-plane/services/cluster_manager.py` | Read-only (GET only) client for the Redpanda cluster manager; address tidying; the link test |
 | `control-plane/services/scrape_config.py` | Builds the Prometheus scrape secret from all targets; `omb_target` label; job-name collision check |

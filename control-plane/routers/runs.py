@@ -16,7 +16,7 @@ from sqlalchemy.orm import selectinload
 from config import settings
 from database import AsyncSessionLocal, get_db
 from models import Metrics, Run, Sweep, Target, WorkerPool
-from routers.targets import resolve_target_for_new_run, target_cluster, target_prometheus
+from routers.targets import refresh_for_launch, resolve_target_for_new_run, target_cluster, target_prometheus
 from schemas import RunListItem, RunOut, RunStatus
 from services.k8s_resources import read_worker_resources
 from services.kafka_conn import kafka_client_kwargs
@@ -92,12 +92,15 @@ async def create_run(
     db: AsyncSession = Depends(get_db),
 ):
     target = await resolve_target_for_new_run(db, body.target_id)
+    # An imported target's broker pods move each time its cluster comes up.
+    driver_content, launch_warning = await refresh_for_launch(db, target, body.driver_content)
     run = Run(
         name=body.name,
-        driver_config=body.driver_content,
+        driver_config=driver_content,
         workload_config=body.workload_content,
         target_id=target.id,
         target_name=target.name,
+        launch_warning=launch_warning,
         # status defaults to "pending" — transitions to "running" once pool is ready
         # and the k8s Job is created. This allows the HTTP response to return
         # immediately instead of blocking for up to 300s on pool provisioning.
@@ -106,7 +109,7 @@ async def create_run(
     await db.commit()
     await db.refresh(run)
 
-    asyncio.create_task(_bg_launch(run.id, body.driver_content, body.workload_content, body.pool_id))
+    asyncio.create_task(_bg_launch(run.id, driver_content, body.workload_content, body.pool_id))
 
     result = await db.execute(
         select(Run).options(selectinload(Run.metrics)).where(Run.id == run.id)

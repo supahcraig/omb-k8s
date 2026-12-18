@@ -4,7 +4,10 @@ Targets router — the clusters that can be benchmarked.
 GET/POST /api/targets, GET/PUT/DELETE /api/targets/{id},
 GET /api/targets/scrape-health (is Prometheus scraping each target),
 POST /api/targets/test-connection (unsaved form settings),
-POST /api/targets/{id}/test-connection (saved settings).
+POST /api/targets/{id}/test-connection (saved settings),
+GET /api/targets/import/clusters (the cluster manager's clusters),
+GET /api/targets/import/clusters/{cluster_id}/draft (an unsaved target for one),
+POST /api/targets/{id}/refresh (fetch an imported target's addresses again).
 
 A target holds how to connect to a cluster (ClusterConfig) and how to scrape
 its metrics (PrometheusConfig). Every run and sweep records which target it
@@ -25,8 +28,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
 from models import Run, Sweep, Target
-from schemas import ClusterConfig, ConnectionTestIn, PrometheusConfig, RunStatus, TargetIn, TargetOut
-from services import scrape_config, scrape_probe
+from routers.settings import load_cluster_manager_address
+from schemas import (
+    ClusterConfig,
+    ConnectionTestIn,
+    ImportableCluster,
+    ImportedAs,
+    PrometheusConfig,
+    RunStatus,
+    TargetIn,
+    TargetOut,
+    TargetRefreshOut,
+    TargetSource,
+)
+from services import cluster_manager, scrape_config, scrape_probe
+from services.cluster_manager import ClusterManagerError, ClusterUnusable
 from services.kafka_conn import kafka_client_kwargs
 from services.scrape_config import ScrapeConfigError, inject_scrape_password
 from services.scrape_health import (
@@ -152,13 +168,24 @@ def target_prometheus(target: Target) -> Optional[dict]:
     return json.loads(target.prometheus) if target.prometheus else None
 
 
+def target_source(target: Target) -> Optional[dict]:
+    """Where an imported target came from, or None for one made by hand."""
+    return json.loads(target.source) if target.source else None
+
+
+def _source_to_storage(source: Optional[TargetSource]) -> Optional[str]:
+    return json.dumps(source.model_dump(mode="json")) if source else None
+
+
 def _target_out(target: Target) -> TargetOut:
+    source = target_source(target)
     return TargetOut(
         id=target.id,
         name=target.name,
         zones=json.loads(target.zones) if target.zones else [],
         cluster=ClusterConfig(**target_cluster(target)),
         prometheus=_build_prometheus_out(target_prometheus(target)),
+        source=TargetSource(**source) if source else None,
         created_at=target.created_at,
         updated_at=target.updated_at,
     )
@@ -269,6 +296,7 @@ async def create_target(body: TargetIn, db: AsyncSession = Depends(get_db)):
         zones=_clean_zones(body.zones),
         cluster=json.dumps(body.cluster.model_dump()),
         prometheus=json.dumps(prometheus) if prometheus else None,
+        source=_source_to_storage(body.source),
     )
     db.add(target)
     try:
@@ -321,6 +349,214 @@ async def scrape_health(db: AsyncSession = Depends(get_db)) -> dict:
     return {"available": active is not None, "targets": out}
 
 
+# ---------------------------------------------------------------------------
+# Import from the cluster manager, and refresh
+#
+# Only services/cluster_manager.py talks to the cluster manager, and only with
+# GET. A refresh replaces bootstrap_servers, scrape_targets and zones; the
+# name, TLS, SASL and anything else the user edited are kept.
+# ---------------------------------------------------------------------------
+
+NO_ADDRESS = (
+    "No Cluster manager address is set. Add it in Settings first; it is shown in "
+    f"{cluster_manager.WHERE_TO_FIND_IT}."
+)
+
+# A refresh at launch is best effort: a run never waits longer than this for it.
+LAUNCH_REFRESH_SECONDS = 8.0
+
+
+async def _address_or_409(db: AsyncSession) -> str:
+    address = await load_cluster_manager_address(db)
+    if not address:
+        raise HTTPException(status_code=409, detail=NO_ADDRESS)
+    return address
+
+
+async def _refresh(db: AsyncSession, target: Target) -> dict:
+    """Fetch an imported target's cluster again and apply what changed.
+
+    Returns {"refreshed", "message", "changes", "notes"}. When the cluster
+    cannot be used, nothing is written.
+    """
+    source = target_source(target)
+    address = await load_cluster_manager_address(db)
+    if not address:
+        return {"refreshed": False, "message": NO_ADDRESS, "changes": [], "notes": []}
+    try:
+        cluster, connection = await cluster_manager.fetch_running_cluster(address, source["cluster_id"])
+    except ClusterManagerError as exc:
+        return {"refreshed": False, "message": exc.message, "changes": [], "notes": []}
+    except ClusterUnusable as exc:
+        return {"refreshed": False, "message": f"{exc} Nothing was changed.", "changes": [], "notes": []}
+
+    changes, notes = [], []
+
+    stored_cluster = target_cluster(target)
+    brokers = ",".join(connection["seed_brokers"])
+    if stored_cluster.get("bootstrap_servers") != brokers:
+        changes.append({"field": "bootstrap_servers", "before": stored_cluster.get("bootstrap_servers"), "after": brokers})
+        stored_cluster["bootstrap_servers"] = brokers
+
+    stored_prometheus = target_prometheus(target)
+    scrape_changed = False
+    if not connection["scrape_targets"]:
+        notes.append("The cluster manager reported no scrape targets for this cluster, so the stored scrape targets were kept.")
+    elif stored_prometheus and stored_prometheus.get("mode") == "byoc":
+        notes.append("Broker metrics use BYOC scrape YAML, so the scrape targets were left alone.")
+    else:
+        current = _build_prometheus_out(stored_prometheus)
+        before = (current.scrape_targets if current else None) or []
+        if before != connection["scrape_targets"]:
+            changes.append({"field": "scrape_targets", "before": before, "after": connection["scrape_targets"]})
+            stored_prometheus = _prometheus_to_storage(
+                PrometheusConfig(mode="self-hosted", scrape_targets=connection["scrape_targets"]), stored_prometheus
+            )
+            scrape_changed = True
+
+    zones_before = json.loads(target.zones) if target.zones else []
+    zone = (cluster.get("zone") or "").strip()
+    if not zone:
+        notes.append("The cluster manager reports no zone for this cluster, so the zones were kept.")
+    elif zones_before != [zone]:
+        changes.append({"field": "zones", "before": zones_before, "after": [zone]})
+
+    source["cluster_name"] = cluster.get("name") or source.get("cluster_name")
+    source["refreshed_at"] = datetime.utcnow().isoformat()
+    target.source = json.dumps(source)
+    if changes:
+        target.cluster = json.dumps(stored_cluster)
+        target.prometheus = json.dumps(stored_prometheus) if stored_prometheus else None
+        if zone:
+            target.zones = json.dumps([zone])
+        target.updated_at = datetime.utcnow()
+    await db.commit()
+    await db.refresh(target)
+    if scrape_changed:
+        await scrape_config.sync_scrape_secret_from_db(db)
+
+    if changes:
+        message = f"Refreshed from the cluster manager: {len(changes)} change(s)."
+    else:
+        message = "Refreshed from the cluster manager: already up to date."
+    logger.info("Refreshed target %d %r from the cluster manager: %s", target.id, target.name,
+                ", ".join(c["field"] for c in changes) or "no changes")
+    return {"refreshed": True, "message": message, "changes": changes, "notes": notes}
+
+
+_BOOTSTRAP_LINE = _re.compile(r"^(\s*bootstrap\.servers\s*=\s*)(.*?)[ \t]*$", _re.MULTILINE)
+
+
+def _replace_bootstrap(driver_yaml: str, before: str, after: str) -> tuple:
+    """Point the driver YAML's bootstrap.servers at the refreshed brokers.
+
+    Only a value that is still the target's old one is replaced: one typed by
+    hand is kept. Returns (driver_yaml, warning or None).
+    """
+    match = _BOOTSTRAP_LINE.search(driver_yaml or "")
+    if match is None:
+        return driver_yaml, None
+    current = match.group(2).strip()
+    if current == after:
+        return driver_yaml, None
+    if current != before:
+        return driver_yaml, (
+            f"The driver YAML sets bootstrap.servers={current} by hand, so it was left as typed. "
+            f"The cluster manager reports {after}."
+        )
+    new = driver_yaml[:match.start(2)] + after + driver_yaml[match.end(2):]
+    return new, None
+
+
+async def refresh_for_launch(db: AsyncSession, target: Target, driver_yaml: str) -> tuple:
+    """Refresh an imported target before a run or sweep is stored. Never raises.
+
+    Returns (driver_yaml, warning). A target made by hand is left alone and the
+    cluster manager is not called. On any failure the stored values are used
+    and the warning says why.
+    """
+    if not target.source:
+        return driver_yaml, None
+    name = target.name
+    before = target_cluster(target).get("bootstrap_servers") or ""
+    try:
+        result = await asyncio.wait_for(_refresh(db, target), LAUNCH_REFRESH_SECONDS)
+    except Exception as exc:  # a refresh must never be the reason a run fails
+        logger.warning("Refresh of target %r at launch failed: %r", name, exc, exc_info=True)
+        try:
+            await db.rollback()
+            await db.refresh(target)
+        except Exception:
+            logger.warning("Could not reload target %r after a failed refresh", name, exc_info=True)
+        detail = str(exc) or ("it took too long" if isinstance(exc, asyncio.TimeoutError) else type(exc).__name__)
+        result = {"refreshed": False, "message": f"The refresh failed ({detail})."}
+
+    if not result["refreshed"]:
+        logger.warning("Target %r not refreshed at launch: %s", name, result["message"])
+        return driver_yaml, (
+            f'Could not refresh target "{name}" from the cluster manager, so this run used its stored '
+            f'addresses. {result["message"]}'
+        )
+    after = target_cluster(target).get("bootstrap_servers") or ""
+    return _replace_bootstrap(driver_yaml, before, after)
+
+
+@router.get("/import/clusters", response_model=list[ImportableCluster])
+async def list_importable_clusters(db: AsyncSession = Depends(get_db)):
+    """The cluster manager's clusters, marking which are running and which are already imported."""
+    address = await _address_or_409(db)
+    try:
+        clusters = await cluster_manager.list_clusters(address)
+    except ClusterManagerError as exc:
+        raise HTTPException(status_code=502, detail=exc.message)
+
+    imported = {}
+    for target in (await db.execute(select(Target).where(Target.source.is_not(None)))).scalars():
+        source = target_source(target) or {}
+        if source.get("kind") == "cluster-manager":
+            imported[str(source.get("cluster_id"))] = ImportedAs(id=target.id, name=target.name)
+
+    out = []
+    for c in clusters:
+        cluster_id = str(c["id"])
+        state = str(c.get("state") or "unknown")
+        out.append(ImportableCluster(
+            id=cluster_id,
+            name=str(c.get("name") or cluster_id),
+            state=state,
+            running=state == "running",
+            zone=c.get("zone") or None,
+            imported_as=imported.get(cluster_id),
+        ))
+    return out
+
+
+@router.get("/import/clusters/{cluster_id}/draft", response_model=TargetIn)
+async def draft_imported_target(cluster_id: str, db: AsyncSession = Depends(get_db)):
+    """A target filled in from one of the cluster manager's clusters. Not saved."""
+    address = await _address_or_409(db)
+    try:
+        cluster, connection = await cluster_manager.fetch_running_cluster(address, cluster_id)
+    except ClusterManagerError as exc:
+        raise HTTPException(status_code=502, detail=exc.message)
+    except ClusterUnusable as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+    name = str(cluster.get("name") or cluster_id)
+    zone = (cluster.get("zone") or "").strip()
+    # Its clusters use no TLS and no SASL.
+    return TargetIn(
+        name=name,
+        zones=[zone] if zone else [],
+        cluster=ClusterConfig(mode="self-hosted", bootstrap_servers=",".join(connection["seed_brokers"])),
+        prometheus=PrometheusConfig(mode="self-hosted", scrape_targets=connection["scrape_targets"]),
+        source=TargetSource(
+            kind="cluster-manager", cluster_id=str(cluster["id"]), cluster_name=name,
+            refreshed_at=datetime.utcnow(),
+        ),
+    )
+
+
 @router.get("/{target_id}", response_model=TargetOut)
 async def get_target(target_id: int, db: AsyncSession = Depends(get_db)):
     return _target_out(await get_target_or_404(db, target_id))
@@ -349,6 +585,9 @@ async def update_target(target_id: int, body: TargetIn, db: AsyncSession = Depen
     target.zones = _clean_zones(body.zones)
     target.cluster = json.dumps(cluster)
     target.prometheus = json.dumps(prometheus) if prometheus else None
+    # Like a password: a save that does not send the source keeps it.
+    if body.source is not None:
+        target.source = _source_to_storage(body.source)
     target.updated_at = datetime.utcnow()
     try:
         await db.commit()
@@ -490,3 +729,13 @@ async def _probe_cluster(cluster: dict) -> dict:
             await producer.stop()
         except Exception:
             pass
+
+
+@router.post("/{target_id}/refresh", response_model=TargetRefreshOut)
+async def refresh_target(target_id: int, db: AsyncSession = Depends(get_db)):
+    """Fetch an imported target's brokers, scrape targets and zone from the cluster manager again."""
+    target = await get_target_or_404(db, target_id)
+    if not target.source:
+        raise HTTPException(status_code=422, detail="This target was not imported, so there is nothing to refresh it from.")
+    result = await _refresh(db, target)
+    return TargetRefreshOut(**result, target=_target_out(target))

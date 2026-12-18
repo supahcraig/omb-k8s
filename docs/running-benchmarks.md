@@ -156,6 +156,45 @@ deploy time. Run `terraform apply` (it only adds outputs) and then
 `make deploy CLOUD=<cloud>`. OMB only ever reads from the cluster manager; it
 never changes anything there.
 
+### Importing a cluster from the cluster manager
+
+Once the link works, you no longer copy a cluster's brokers and scrape targets
+across by hand.
+
+1. On the **Targets** page, click **Import from cluster manager**. If no
+   Cluster manager address is set, it sends you to Settings instead.
+2. The cluster manager's clusters are listed. Only running ones can be chosen;
+   the rest are shown with their state. A cluster that is already a target says
+   which one.
+3. Choosing one opens the target form filled in, **not saved**: the name from
+   the cluster, its zone, its seed brokers and scrape targets, TLS and SASL off
+   (its clusters use neither). Review it, click **Test connection** if you like,
+   then **Save**.
+
+An imported target shows where it came from and when it was last refreshed.
+
+**Refresh.** A cluster manager cluster's broker pods get new addresses each time
+it is brought up. **Refresh** (on the target's row, or **Refresh from cluster
+manager** in its form) fetches the cluster again and replaces only the seed
+brokers, the scrape targets and the zone, then says what changed. The name, TLS,
+SASL and anything else you edited are kept. Refresh changes nothing, and says
+why, when the cluster is gone, is not running, or has no brokers yet. It also
+keeps the stored scrape targets if the cluster reports none, keeps your zones if
+the cluster has no zone, and leaves BYOC scrape YAML alone. Refresh from the form
+saves straight away and reloads the form, so other unsaved changes there are
+lost.
+
+**Runs refresh by themselves.** When a run or a sweep starts against an
+imported target, OMB refreshes the target first, so a cluster that was brought
+down and up again since the last run just works. The run's driver YAML gets the
+new brokers in `bootstrap.servers` when that line still holds the target's old
+brokers; if you typed different brokers into the YAML, they are kept and the run
+says so. A sweep refreshes once, when it starts, for all of its runs. This is
+best effort: if the cluster manager cannot be reached, or the cluster is not
+running, the run starts anyway with the stored addresses and its page shows
+**Target not refreshed at launch** with the reason. A refresh is never the
+reason a run fails.
+
 ---
 
 ## Section 2: Scaling workers
@@ -682,6 +721,7 @@ aggregated metrics (p50/p99/etc.) — only the resolution of the live chart.
 | Settings not persisting across pod restarts | PV mount | Verify PersistentVolume is bound: `kubectl -n omb get pv` |
 | Settings shows "unknown" under This install's network | Values not passed at deploy | `terraform apply`, then `make deploy CLOUD=<cloud>` |
 | Cluster manager Test fails | Caller ranges, address, or routing | Follow the numbered steps the Test shows; see "Linking to the cluster manager" |
+| Run page says "Target not refreshed at launch" | The cluster manager was unreachable, or the cluster was not running, when the run started | The run used the target's stored addresses. Bring the cluster up, click **Refresh** on the target, and run again |
 | Charts show no Prometheus data | Run Detail | Check the Prometheus pod is running: `kubectl -n omb get pods` |
 | "Add a target first" on New Run | Targets page | Add the cluster you want to benchmark |
 | Grafana panels are empty for a target | Targets → Prometheus tab | Add the brokers' metrics endpoints; check the Target dropdown in Grafana |

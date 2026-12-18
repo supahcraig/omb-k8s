@@ -261,6 +261,33 @@ export function PrometheusSection({ initial, onChange }) {
   )
 }
 
+// ── Refresh result ───────────────────────────────────────────────────────────
+
+const CHANGE_LABELS = { bootstrap_servers: 'Seed brokers', scrape_targets: 'Scrape targets', zones: 'Zones' }
+
+function formatValue(value) {
+  if (Array.isArray(value)) return value.length ? value.join(', ') : '—'
+  return value || '—'
+}
+
+// What a refresh from the cluster manager changed, or why it changed nothing.
+export function RefreshResult({ result }) {
+  if (!result) return null
+  return (
+    <div className={`test-result ${result.refreshed ? 'success' : 'error'}`} style={{ fontFamily: 'inherit', display: 'block' }}>
+      <div>{result.refreshed ? '✓' : '✗'} {result.message}</div>
+      {(result.changes || []).map(c => (
+        <div key={c.field} className="text-small" style={{ fontFamily: 'monospace' }}>
+          {CHANGE_LABELS[c.field] || c.field}: {formatValue(c.before)} → {formatValue(c.after)}
+        </div>
+      ))}
+      {(result.notes || []).map(note => (
+        <div key={note} className="text-small text-muted">{note}</div>
+      ))}
+    </div>
+  )
+}
+
 // ── Target form ───────────────────────────────────────────────────────────────
 
 // host:port, as Prometheus static_configs wants it: no scheme, no path.
@@ -270,7 +297,10 @@ function hasScrapeConfig(prometheus) {
   return !!(prometheus?.scrape_yaml || prometheus?.scrape_targets?.length)
 }
 
-export default function TargetForm({ initial, onSave, onTest, onCancel }) {
+// initial: a saved target, an unsaved draft from the cluster manager, or null.
+// onRefresh: given for a saved imported target; the parent refreshes, then
+// remounts this form with the refreshed target and passes refreshResult.
+export default function TargetForm({ initial, onSave, onTest, onCancel, onRefresh, refreshResult }) {
   const [name, setName] = useState(initial?.name || '')
   const [zones, setZones] = useState((initial?.zones || []).join(', '))
   const [cluster, setCluster] = useState(null)
@@ -280,6 +310,7 @@ export default function TargetForm({ initial, onSave, onTest, onCancel }) {
   const [error, setError] = useState(null)
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState(null) // { success, message }
+  const [refreshing, setRefreshing] = useState(false)
   const testedRef = useRef(null)                     // the cluster settings that result is for
 
   // Tests what is in the form right now, saved or not.
@@ -305,6 +336,17 @@ export default function TargetForm({ initial, onSave, onTest, onCancel }) {
     setCluster(next)
   }
 
+  async function handleRefresh() {
+    setRefreshing(true)
+    setError(null)
+    try {
+      await onRefresh()
+    } catch (e) {
+      setError(e.message)
+      setRefreshing(false)
+    }
+  }
+
   async function handleSave() {
     if (!name.trim()) { setError('Give the target a name.'); return }
     if (!cluster?.bootstrap_servers) { setError('Add at least one seed broker.'); setActiveTab('cluster'); return }
@@ -322,6 +364,8 @@ export default function TargetForm({ initial, onSave, onTest, onCancel }) {
         zones: parseZones(zones),
         cluster,
         prometheus: hasScrapeConfig(prometheus) ? prometheus : null,
+        // Where an imported target came from; refresh needs it.
+        source: initial?.source ?? null,
       })
     } catch (e) {
       setError(e.message)
@@ -363,6 +407,13 @@ export default function TargetForm({ initial, onSave, onTest, onCancel }) {
         <PrometheusSection initial={initial?.prometheus} onChange={setPrometheus} />
       </div>
 
+      {initial?.source && (
+        <div className="text-muted text-small mt-16">
+          Imported from the cluster manager (cluster {initial.source.cluster_name}).
+          {onRefresh && ' Refresh fetches its seed brokers, scrape targets and zone again and saves them straight away; other changes in this form are discarded.'}
+        </div>
+      )}
+      {refreshResult && <div className="mt-8"><RefreshResult result={refreshResult} /></div>}
       {error && <div className="alert alert-error mt-16">{error}</div>}
       {testResult && (
         <div className={`test-result ${testResult.success ? 'success' : 'error'} mt-16`} style={{ fontFamily: 'inherit' }}>
@@ -377,6 +428,11 @@ export default function TargetForm({ initial, onSave, onTest, onCancel }) {
         {onTest && (
           <button type="button" className="btn btn-secondary" onClick={handleTest} disabled={testing || saving}>
             {testing ? <><span className="spinner" /> Testing…</> : 'Test connection'}
+          </button>
+        )}
+        {onRefresh && (
+          <button type="button" className="btn btn-secondary" onClick={handleRefresh} disabled={refreshing || saving}>
+            {refreshing ? <><span className="spinner" /> Refreshing…</> : 'Refresh from cluster manager'}
           </button>
         )}
         <button type="button" className="btn btn-secondary" onClick={onCancel} disabled={saving}>

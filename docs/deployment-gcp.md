@@ -233,6 +233,12 @@ private address it shows into **Cluster manager address** and click **Test**.
 On GCP the ranges are the node subnet and the cluster's pod range (Terraform output `caller_cidrs`). Both are needed, because a pod's traffic to a private address keeps the pod's own address. These are what the cluster manager's README calls "the OMB node and pod ranges". The cluster manager's private address is regional: OMB must be in the same region. See "Linking to the cluster manager" in
 [running-benchmarks.md](running-benchmarks.md).
 
+Once linked, add its clusters with **Import from cluster manager** on the
+**Targets** page instead of typing their addresses. Runs refresh an imported
+target's brokers and scrape targets by themselves when they start; see
+"Importing a cluster from the cluster manager" in
+[running-benchmarks.md](running-benchmarks.md).
+
 ---
 
 ## 9. Configure broker metrics (optional)

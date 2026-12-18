@@ -40,6 +40,9 @@ class Run(Base):
     # predate targets.
     target_id = Column(Integer, nullable=True)
     target_name = Column(String, nullable=True)
+    # Why the target could not be refreshed from the cluster manager when this
+    # run started; the run then used the target's stored addresses.
+    launch_warning = Column(Text, nullable=True)
 
     metrics = relationship(
         "Metrics",
@@ -149,6 +152,9 @@ class Target(Base):
     prometheus = Column(Text, nullable=True)
     # JSON list of free-text zone names. Stored and displayed only.
     zones = Column(Text, nullable=True)
+    # Where an imported target came from, as JSON (kind, cluster_id,
+    # cluster_name, refreshed_at), or null for a target made by hand.
+    source = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 

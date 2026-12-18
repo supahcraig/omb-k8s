@@ -6,7 +6,7 @@ do not add another verb here or call the cluster manager from anywhere else.
 """
 import logging
 from typing import Any, Optional
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 import httpx
 
@@ -102,6 +102,62 @@ async def fetch_meta(base: str) -> dict:
             f"{base} answered, but it is not a cluster manager (/api/meta has no cloud or vpc_id).",
         )
     return meta
+
+
+def split_list(value: Any) -> list:
+    """The cluster manager sends seed brokers and scrape targets as comma-separated strings."""
+    return [part.strip() for part in str(value or "").split(",") if part.strip()]
+
+
+async def list_clusters(base: str) -> list:
+    """The cluster manager's clusters. Each has id, name, state and zone (may be null)."""
+    clusters = await _get(base, "/api/clusters")
+    if not isinstance(clusters, list) or not all(isinstance(c, dict) and "id" in c for c in clusters):
+        raise ClusterManagerError(
+            "not-cluster-manager",
+            f"{base} answered, but it is not a cluster manager (/api/clusters is not a list of clusters).",
+        )
+    return clusters
+
+
+async def fetch_connection(base: str, cluster_id: str) -> dict:
+    """How to reach one cluster: seed_brokers and scrape_targets as lists (either may be empty)."""
+    conn = await _get(base, f"/api/clusters/{quote(str(cluster_id), safe='')}/connection")
+    if not isinstance(conn, dict):
+        raise ClusterManagerError(
+            "not-cluster-manager",
+            f"{base} answered, but it is not a cluster manager (its connection details are not an object).",
+        )
+    return {
+        "seed_brokers": split_list(conn.get("seed_brokers")),
+        "scrape_targets": split_list(conn.get("scrape_targets")),
+    }
+
+
+class ClusterUnusable(Exception):
+    """The cluster manager answered, but the cluster is gone, not running, or has no brokers yet."""
+
+
+async def fetch_running_cluster(base: str, cluster_id: str) -> tuple:
+    """A running cluster and its connection details, as (cluster, connection).
+
+    Raises ClusterManagerError when the cluster manager cannot be used and
+    ClusterUnusable when the cluster itself cannot.
+    """
+    clusters = await list_clusters(base)
+    cluster = next((c for c in clusters if str(c["id"]) == str(cluster_id)), None)
+    if cluster is None:
+        raise ClusterUnusable(f"Cluster {cluster_id} is no longer in the cluster manager.")
+    name = cluster.get("name") or cluster_id
+    state = str(cluster.get("state") or "unknown")
+    if state != "running":
+        raise ClusterUnusable(f'Cluster "{name}" is not running (it is {state}).')
+    connection = await fetch_connection(base, cluster_id)
+    if not connection["seed_brokers"]:
+        raise ClusterUnusable(
+            f'Cluster "{name}" has no seed brokers yet. It may still be starting; try again in a minute.'
+        )
+    return cluster, connection
 
 
 def _steps(ours: dict) -> list:

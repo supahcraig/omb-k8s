@@ -98,6 +98,7 @@ class RunOut(BaseModel):
     error_message: Optional[str] = None
     target_id: Optional[int] = None
     target_name: Optional[str] = None  # snapshot from creation; None on runs that predate targets
+    launch_warning: Optional[str] = None  # the refresh from the cluster manager at launch did not happen
     metrics: Optional[MetricsOut] = None
 
     model_config = {"from_attributes": True}
@@ -233,11 +234,20 @@ class PrometheusConfig(BaseModel):
     scrape_targets: Optional[List[str]] = None  # self-hosted, comma-separated
 
 
+class TargetSource(BaseModel):
+    """Where an imported target came from. Refresh fetches it from here again."""
+    kind: str  # "cluster-manager"
+    cluster_id: str
+    cluster_name: str
+    refreshed_at: Optional[datetime] = None
+
+
 class TargetIn(BaseModel):
     name: str
     zones: Optional[List[str]] = None  # free text; stored and displayed only
     cluster: ClusterConfig
     prometheus: Optional[PrometheusConfig] = None
+    source: Optional[TargetSource] = None  # omitted on update: the stored source is kept
 
 
 class ConnectionTestIn(BaseModel):
@@ -252,8 +262,38 @@ class TargetOut(BaseModel):
     zones: List[str] = []
     cluster: ClusterConfig
     prometheus: Optional[PrometheusConfig] = None
+    source: Optional[TargetSource] = None
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
+
+
+class ImportedAs(BaseModel):
+    id: int
+    name: str
+
+
+class ImportableCluster(BaseModel):
+    """One of the cluster manager's clusters, as the import list shows it."""
+    id: str
+    name: str
+    state: str
+    running: bool
+    zone: Optional[str] = None
+    imported_as: Optional[ImportedAs] = None  # the target already made from it
+
+
+class TargetChange(BaseModel):
+    field: str  # bootstrap_servers | scrape_targets | zones
+    before: Any = None
+    after: Any = None
+
+
+class TargetRefreshOut(BaseModel):
+    refreshed: bool
+    message: str
+    changes: List[TargetChange] = []
+    notes: List[str] = []  # what was deliberately left alone, and why
+    target: TargetOut
 
 
 # ---------------------------------------------------------------------------
