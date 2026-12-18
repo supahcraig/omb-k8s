@@ -363,7 +363,7 @@ Tables:
 | `sweeps` | One row per parameter sweep. Stores axes, cooldown, status, timestamps, and its target (`target_id`, `target_name`). |
 | `targets` | One row per cluster that can be benchmarked: unique `name`, `cluster` (ClusterConfig JSON), `prometheus` (stored scrape config JSON, nullable), `zones` (JSON list, display only). |
 | `workloads` | Saved workload configs (bundled + user-saved). |
-| `settings` | Key/value store. Holds `benchmark_behavior` only. Cluster connectivity and scrape config moved to `targets`; old `cluster` and `prometheus` rows are ignored, not migrated. |
+| `settings` | Key/value store. Holds `benchmark_behavior` and `cluster_manager` (`{"address": ...}`). Cluster connectivity and scrape config moved to `targets`; old `cluster` and `prometheus` rows are ignored, not migrated. |
 
 ### Targets
 
@@ -393,7 +393,44 @@ run and sweep says which one it used.
   worker pool. Run topics are prefixed `omb-r{run_id}-`, so cleanup of one run
   cannot touch another's topics.
 - **Not built yet (do not assume):** zone-aware worker pools, importing targets
-  from the cluster manager, per-target networking. `zones` is stored and shown only.
+  from the cluster manager (only the link to it exists, see below), per-target
+  networking. `zones` is stored and shown only.
+
+### Link to the cluster manager
+
+Most targets are clusters made by a separate app, the Redpanda cluster manager.
+OMB's backend can call it over a private address. Part 1 (the link) is built;
+importing and refreshing targets from it is not.
+
+- **Read only.** The cluster manager's API has no login and can bring clusters
+  up and down. `services/cluster_manager.py` is the only code that calls it, and
+  its single request helper (`_get`) sends GET and nothing else. A test fails if
+  another verb appears in that module, and the test stand-in fails any test that
+  sends one.
+- **This install's network.** The control plane does not discover its own
+  network; it is told. Terraform outputs `region`, `vpc_id` and `caller_cidrs`;
+  `make deploy` passes them as `controlPlane.network.*`; the chart turns them
+  into `OMB_CLOUD`, `OMB_REGION`, `OMB_VPC_ID` and `OMB_CALLER_CIDRS`; and
+  `GET /api/settings/network` returns them. All default to empty, which the UI
+  shows as "unknown". A Terraform state from before these outputs existed still
+  deploys: `make deploy` falls back to empty for a missing output.
+- **`caller_cidrs` is the narrowest correct set of ranges the control-plane pods
+  call from,** because whatever the user enters in the cluster manager gets its
+  whole API. AWS: the private subnets, not the VPC range. GCP: the node subnet
+  and the cluster's pod range (read from the cluster, not from `var.pod_cidr`).
+  Azure: the AKS node subnet; information only, the cluster manager does not run
+  on Azure.
+- **The address** is the `cluster_manager` row in `settings`, saved through
+  `PUT /api/settings` (`cluster_manager_address`; `null` leaves it alone, `""`
+  clears it) and tidied by `tidy_address` (adds `http://`, drops trailing
+  slashes, refuses anything that is not http or https).
+- **Test** is `POST /api/settings/cluster-manager/test`. It calls `/api/meta`
+  with a 5 second timeout and always answers 200 with `success`, `failure`
+  (`refused`, `timeout`, `not-cluster-manager`, `no-address`, `bad-address`),
+  `message`, `theirs`, `ours`, `same_network` and ordered `steps`.
+  `same_network` is true only when cloud and VPC ID match exactly, and null when
+  this install's own network is unknown. A different network is reported as
+  information, not as a failure.
 
 ### ORM and async engine
 
@@ -767,13 +804,14 @@ the worker in a corrupt state.
 | File | Purpose |
 |------|---------|
 | `control-plane/main.py` | FastAPI app factory, lifespan (DB init + workload seeding), router mounting, SPA fallback |
-| `control-plane/config.py` | Pydantic settings: `OMB_DB_PATH`, `OMB_NAMESPACE`, `OMB_WORKER_PORT`, `WORKER_IMAGE` |
+| `control-plane/config.py` | Pydantic settings: `OMB_DB_PATH`, `OMB_NAMESPACE`, `OMB_WORKER_PORT`, `WORKER_IMAGE`, and this install's network (`OMB_CLOUD`, `OMB_REGION`, `OMB_VPC_ID`, `OMB_CALLER_CIDRS`) |
 | `control-plane/models.py` | SQLAlchemy ORM: `Run`, `Metrics`, `PrometheusSample`, `Sweep`, `Target`, `Workload`, `Setting` |
 | `control-plane/database.py` | Async SQLite engine, `init_db()` with additive migrations |
 | `control-plane/routers/runs.py` | `POST /api/runs`, `launch_run()`, `_finish_run()` background task |
 | `control-plane/routers/sweeps.py` | `POST /api/sweeps`, `_execute_sweep()`, `_apply_params()` |
 | `control-plane/routers/targets.py` | `/api/targets` CRUD, test-connection, password handling, `resolve_target_for_new_run()` |
-| `control-plane/routers/settings.py` | `GET/PUT /api/settings` — `benchmark_behavior` only |
+| `control-plane/routers/settings.py` | `GET/PUT /api/settings` (`benchmark_behavior`, `cluster_manager_address`), `GET /api/settings/network`, `POST /api/settings/cluster-manager/test` |
+| `control-plane/services/cluster_manager.py` | Read-only (GET only) client for the Redpanda cluster manager; address tidying; the link test |
 | `control-plane/services/scrape_config.py` | Builds the Prometheus scrape secret from all targets; `omb_target` label; job-name collision check |
 | `control-plane/services/kafka_conn.py` | aiokafka connection kwargs from a target's cluster config (test-connection, topic cleanup) |
 | `scripts/dashboard_target_filter.py` | Adds the Target variable and `omb_target` matchers to the Grafana dashboard |

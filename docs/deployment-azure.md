@@ -174,8 +174,17 @@ Install the chart into the `omb` namespace:
 ```bash
 helm install omb charts/omb -n omb --create-namespace \
   -f charts/omb/values-aks.yaml \
-  --set "controlPlane.allowedCIDRs[0]=$(terraform -chdir=terraform/azure output -raw terraform_operator_ip)/32"
+  --set "controlPlane.allowedCIDRs[0]=$(terraform -chdir=terraform/azure output -raw terraform_operator_ip)/32" \
+  --set-string controlPlane.network.cloud=azure \
+  --set-string controlPlane.network.region=$(terraform -chdir=terraform/azure output -raw region) \
+  --set-string controlPlane.network.vpcId=$(terraform -chdir=terraform/azure output -raw vpc_id) \
+  --set-json "controlPlane.network.callerCidrs=$(terraform -chdir=terraform/azure output -json caller_cidrs)"
 ```
+
+The `controlPlane.network.*` values tell the control plane its own cloud, region,
+VPC and the ranges its pods call from; the Settings page shows them under
+**This install's network**. They are optional: without them that section shows
+"unknown". `make deploy CLOUD=azure` passes them for you.
 
 Grafana default login: **admin / admin**. Override at install time if desired:
 `--set kube-prometheus-stack.grafana.adminPassword=<password>`
@@ -239,6 +248,13 @@ left sidebar, then **Add target**. Give it a name, then fill in the
 | Username / Password | Your broker credentials. |
 
 Click **Test connection** to confirm the brokers are reachable (it tests what is in the form, before anything is saved), then **Save**.
+
+**Clusters made by the Redpanda cluster manager.** Open **Settings**. The section
+**This install's network** lists this install's ranges, each with a copy button;
+enter them in the cluster manager under **Settings, API callers**, then paste the
+private address it shows into **Cluster manager address** and click **Test**.
+The cluster manager does not run on Azure, so on this cloud the section is for information only. The range shown is the AKS node subnet (Terraform output `caller_cidrs`); with Azure CNI, pods take their addresses from it. See "Linking to the cluster manager" in
+[running-benchmarks.md](running-benchmarks.md).
 
 > **VNet peering:** Worker pods communicate with brokers over the internal VNet peering connection established by Terraform. Use private IPs or internal DNS names, not public endpoints. If peering was skipped (`target_vnet_id = ""`), brokers must be reachable over the public internet.
 

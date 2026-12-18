@@ -153,8 +153,17 @@ helm repo update
 helm dependency build charts/omb
 helm install omb charts/omb -n omb --create-namespace \
   -f charts/omb/values-gcp.yaml \
-  --set "controlPlane.allowedCIDRs[0]=$(terraform -chdir=terraform/gcp output -raw terraform_operator_ip)/32"
+  --set "controlPlane.allowedCIDRs[0]=$(terraform -chdir=terraform/gcp output -raw terraform_operator_ip)/32" \
+  --set-string controlPlane.network.cloud=gcp \
+  --set-string controlPlane.network.region=$(terraform -chdir=terraform/gcp output -raw region) \
+  --set-string controlPlane.network.vpcId=$(terraform -chdir=terraform/gcp output -raw vpc_id) \
+  --set-json "controlPlane.network.callerCidrs=$(terraform -chdir=terraform/gcp output -json caller_cidrs)"
 ```
+
+The `controlPlane.network.*` values tell the control plane its own cloud, region,
+VPC and the ranges its pods call from; the Settings page shows them under
+**This install's network**. They are optional: without them that section shows
+"unknown". `make deploy CLOUD=gcp` passes them for you.
 
 Grafana default login: **admin / admin**. Override at install time if desired:
 `--set kube-prometheus-stack.grafana.adminPassword=<password>`
@@ -216,6 +225,13 @@ left sidebar, then **Add target**. Give it a name, then fill in the
 | Username / Password | Your broker credentials. |
 
 Click **Test connection** to confirm the brokers are reachable (it tests what is in the form, before anything is saved), then **Save**.
+
+**Clusters made by the Redpanda cluster manager.** Open **Settings**. The section
+**This install's network** lists this install's ranges, each with a copy button;
+enter them in the cluster manager under **Settings, API callers**, then paste the
+private address it shows into **Cluster manager address** and click **Test**.
+On GCP the ranges are the node subnet and the cluster's pod range (Terraform output `caller_cidrs`). Both are needed, because a pod's traffic to a private address keeps the pod's own address. These are what the cluster manager's README calls "the OMB node and pod ranges". The cluster manager's private address is regional: OMB must be in the same region. See "Linking to the cluster manager" in
+[running-benchmarks.md](running-benchmarks.md).
 
 ---
 
