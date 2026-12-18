@@ -41,7 +41,7 @@ function NetworkSection({ network }) {
     <div className="card" style={{ maxWidth: 760, marginBottom: 16 }}>
       <div className="card-body">
         <h3 style={{ marginTop: 0 }}>{NETWORK_TITLE}</h3>
-        <p className="text-muted">
+        <p className="text-muted" style={{ marginBottom: 12 }}>
           Where this OMB install runs. The cluster manager needs the ranges below before it will answer this install.
         </p>
 
@@ -64,7 +64,7 @@ function NetworkSection({ network }) {
 
         {ranges.length > 0 ? (
           <>
-            <p style={{ marginBottom: 4 }}><strong>{RANGES_TEXT}</strong>, one caller per range.</p>
+            <p style={{ marginTop: 12, marginBottom: 4 }}><strong>{RANGES_TEXT}</strong>, one caller per range.</p>
             <p className="text-muted text-small" style={{ marginTop: 0 }}>
               A caller added there gets the cluster manager's whole API, which has no login and can bring
               clusters up and down. Add only these ranges, not a wider one.
@@ -116,7 +116,8 @@ function TestResult({ result }) {
   // Reaching it on a different network is legitimate (peering), so it is not styled as an error.
   const kind = !result.success ? 'alert-error' : result.same_network === true ? 'alert-success' : 'alert-info'
   return (
-    <div className={`alert ${kind}`} data-testid="cluster-manager-test-result" style={{ marginTop: 12 }}>
+    // .alert is a flex row; display: block stacks the message, the comparison and the steps.
+    <div className={`alert ${kind}`} data-testid="cluster-manager-test-result" style={{ marginTop: 12, display: 'block' }}>
       <div>{result.success ? '✓ ' : '✗ '}{result.message}</div>
       {result.success && result.theirs && <NetworkComparison theirs={result.theirs} ours={result.ours || UNKNOWN_NETWORK} />}
       {result.steps?.length > 0 && (
