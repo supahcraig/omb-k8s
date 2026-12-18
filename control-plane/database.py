@@ -57,6 +57,8 @@ async def init_db() -> None:
             "ALTER TABLE runs ADD COLUMN target_name TEXT",
             "ALTER TABLE sweeps ADD COLUMN target_id INTEGER",
             "ALTER TABLE sweeps ADD COLUMN target_name TEXT",
+            "ALTER TABLE targets ADD COLUMN source TEXT",
+            "ALTER TABLE runs ADD COLUMN launch_warning TEXT",
         ):
             try:
                 await conn.execute(text(col_ddl))

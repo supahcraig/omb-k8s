@@ -17,7 +17,7 @@ from sqlalchemy.orm import selectinload
 from database import AsyncSessionLocal, get_db
 from models import Metrics, Run, RunResult, Sweep
 from routers.runs import launch_run
-from routers.targets import resolve_target_for_new_run
+from routers.targets import refresh_for_launch, resolve_target_for_new_run
 from schemas import RunOut, RunStatus, SweepCreate, SweepOut
 from services.omb_runner import runner
 
@@ -72,6 +72,8 @@ async def create_sweep(
     db: AsyncSession = Depends(get_db),
 ):
     target = await resolve_target_for_new_run(db, body.target_id)
+    # Once for the whole sweep: all of its runs are created here.
+    driver_base_content, launch_warning = await refresh_for_launch(db, target, body.driver_base_content)
     sweep = Sweep(
         name=body.name or '',
         status="running",
@@ -107,7 +109,7 @@ async def create_sweep(
         driver_params = {k: v for k, v in params.items() if k in param_names_driver}
 
         workload_content = _apply_params(body.workload_content, workload_params)
-        driver_content = _apply_params(body.driver_base_content, driver_params)
+        driver_content = _apply_params(driver_base_content, driver_params)
         workload_contents.append(workload_content)
         driver_contents.append(driver_content)
 
@@ -120,6 +122,7 @@ async def create_sweep(
             sweep_params=json.dumps(params),
             target_id=target.id,
             target_name=target.name,
+            launch_warning=launch_warning,
         )
         db.add(run)
         await db.flush()
