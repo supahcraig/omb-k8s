@@ -5,8 +5,11 @@ using the [OpenMessaging Benchmark](https://github.com/redpanda-data/openmessagi
 framework. Runs OMB workers as scalable Kubernetes pods, orchestrated through a
 control-plane UI. Replaces the previous Terraform + Ansible approach.
 
-The target cluster (Redpanda or Kafka) is always external — this tool benchmarks
-existing clusters and never provisions them.
+The cluster being benchmarked (Redpanda or Kafka) is always external: OMB
+benchmarks existing clusters and never provisions them. Clusters made by the
+companion [Redpanda cluster manager](https://github.com/supahcraig/redpanda-cluster-manager)
+can be imported straight from it, and OMB keeps their changing broker addresses
+up to date by itself. See [Using OMB with the Redpanda cluster manager](#using-omb-with-the-redpanda-cluster-manager).
 
 Multiple benchmark runs can execute concurrently against the same target cluster.
 Each concurrent run uses a dedicated worker pool created by the SE from the
@@ -41,8 +44,9 @@ make up CLOUD=gcp        # or aws, azure
 | Command | What it does |
 |---------|--------------|
 | `make up` | `infra` + `kubeconfig` + `deploy` + `urls` |
-| `make deploy` | Install or upgrade the chart. Safe to re-run: keeps the worker count, the scrape config and the addresses allowed to reach the UI |
-| `make refresh` | Restart the control plane so it pulls the newest image |
+| `make infra` | `terraform init` + `apply`. Run it once after pulling a change that adds Terraform outputs (for example `caller_cidrs`); it only adds outputs |
+| `make deploy` | Install or upgrade the chart. Safe to re-run: keeps the worker count, the scrape config and the addresses allowed to reach the UI, and passes in this install's network (cloud, region, VPC ID, caller ranges) from Terraform |
+| `make refresh` | Restart the control plane so it pulls the newest image. Enough when only the code changed; when the chart changed, use `make deploy` |
 | `make allow-me` | Allow your current public IP to reach the UI (after changing networks) |
 | `make urls` / `make status` | Print the UI and Grafana addresses / show nodes, pods and services |
 | `make env` | Print the `export KUBECONFIG=...` line for your own shell |
@@ -126,6 +130,14 @@ kubectl get svc omb-grafana -n omb -o jsonpath='{.status.loadBalancer.ingress[0]
 
 ### Upgrading
 
+Prefer `make deploy CLOUD=<cloud>`. The manual commands below do not pass in
+this install's network, so the Settings page would show it as "unknown" and
+the cluster manager link would have no caller ranges to offer. To add them by
+hand, also pass `--set-string controlPlane.network.cloud=<cloud>`,
+`controlPlane.network.region`, `controlPlane.network.vpcId` and one
+`controlPlane.network.callerCidrs[i]` per range from `terraform output
+caller_cidrs`.
+
 Always supply both `-f` flags explicitly — do not use `--reuse-values`. When a
 cloud values file has an explicit entry (e.g. `clusterAutoscaler.region`), it
 silently overwrites reused values from the previous install.
@@ -163,6 +175,96 @@ the Prometheus tab. Click **Test connection**, then **Save**.
 Add one target per cluster. Every run and sweep records the target it used, and
 with separate worker pools two runs can execute at the same time, one against
 each target. See [docs/running-benchmarks.md](docs/running-benchmarks.md).
+
+For a cluster made by the Redpanda cluster manager, use **Targets → Import
+from cluster manager** instead of typing its addresses (see below).
+
+## Using OMB with the Redpanda cluster manager
+
+The [Redpanda cluster manager](https://github.com/supahcraig/redpanda-cluster-manager)
+is a separate app that brings Redpanda clusters up and down. OMB benchmarks
+them. The two are separate installs that work together like this:
+
+- **They share a network.** The cluster manager is installed *into OMB's VPC*,
+  so OMB's workers reach its clusters directly. That decides the order: **OMB
+  goes up first and comes down last.**
+- **OMB reads from the cluster manager; it never changes anything there.** OMB's
+  backend only ever sends GET requests to the cluster manager's API, which has
+  no login and can bring clusters up and down.
+- **You link them once, by hand,** on each app's Settings page. Each screen
+  shows what the other one needs, with copy buttons.
+- **Broker addresses change at every bring-up** (they are pod IPs). OMB
+  refreshes an imported target from the cluster manager when each run or
+  sweep starts, so you never re-enter them.
+
+### Spinning up
+
+1. **Bring up OMB** (this repo):
+
+   ```bash
+   make up CLOUD=aws        # or gcp
+   ```
+
+2. **Install the cluster manager into OMB's VPC** (in the cluster manager repo).
+   On AWS:
+
+   ```bash
+   make install CLOUD=aws VPC=$(terraform -chdir=../omb-k8s/terraform/aws output -raw vpc_id)
+   ```
+
+   On GCP, set `vpc_id` to OMB's network in its `terraform/install/terraform.tfvars`,
+   with OMB's node and pod ranges in `reserved_cidrs` and `default_client_cidrs`,
+   then `make install`. Its README has the details.
+
+3. **Link them** (once per pair of installs):
+   1. In OMB, open **Settings**. **This install's network** lists OMB's cloud,
+      region, VPC ID and caller ranges (on AWS, the private subnets; on GCP, the
+      node subnet and the pod range).
+   2. In the cluster manager, open **Settings, API callers** and add each of
+      those ranges as a caller. A caller gets the cluster manager's whole API,
+      so add only these ranges, nothing wider.
+   3. A minute or two later the cluster manager shows its private address
+      there. Paste it into OMB's **Cluster manager address**, click **Test**,
+      then **Save**. If Test fails, it lists what to check, in order.
+
+4. **Bring up a cluster** in the cluster manager.
+
+5. **Import it** in OMB: **Targets → Import from cluster manager**, choose the
+   running cluster, review the filled-in form, **Save**. Then run benchmarks
+   against it as usual.
+
+### Day to day
+
+- **Bringing a cluster down and up again needs nothing in OMB.** The next run
+  or sweep refreshes the target's seed brokers, scrape targets and zone before
+  it starts, and rewrites `bootstrap.servers` in that run's driver YAML. A plain
+  **Re-run** of an older run works.
+- **If the cluster is down, or the cluster manager cannot be reached,** the run
+  still starts with the stored addresses (and usually fails to connect), and
+  its page shows **Target not refreshed at launch** with the reason. A refresh
+  is never itself the reason a run fails.
+- **Refresh** on a target's row (or in its form) does the same on demand and
+  shows what changed. Only the brokers, scrape targets and zone are replaced;
+  a target's name, TLS, SASL and other edits are kept.
+- **Brokers typed into a run's driver YAML by hand are kept.** The run says so
+  in its warning.
+
+### Spinning down
+
+**Cluster manager first, then OMB.** OMB cannot delete its VPC while the cluster
+manager's subnets and NAT are still in it.
+
+1. In the cluster manager, **delete every cluster** and wait for each to finish.
+2. In its **Settings, API callers**, **delete the callers** and wait until it
+   shows no address (this removes its private load balancer).
+3. **Uninstall the cluster manager:** `make uninstall CLOUD=aws` (or
+   `make uninstall` on GCP) in its repo.
+4. **Tear down OMB:** `make down CLOUD=aws` here.
+
+`make down` deletes OMB's database with the cluster: run history, targets and
+the cluster manager address all go. When you bring both back up, OMB has a new
+VPC, so the cluster manager is installed into it afresh and the link (step 3
+above) is made again.
 
 ## Scaling Workers
 
@@ -202,7 +304,11 @@ The correct response to needing more throughput is more worker pods.
 
 ## Tearing Down
 
-`make down CLOUD=<cloud>` runs the sequence below in the right order. By hand:
+If the Redpanda cluster manager is installed in OMB's VPC, uninstall it first;
+see [Spinning down](#spinning-down).
+
+`make down CLOUD=<cloud>` runs the sequence below in the right order. It also
+deletes the control plane's database (run history and targets). By hand:
 
 ```bash
 # Uninstall the Helm release first and wait ~2 minutes for AWS/GCP/Azure
@@ -226,7 +332,7 @@ directory until after `terraform destroy` completes successfully.
 | [Deployment: AWS (EKS)](docs/deployment-aws.md) | Step-by-step EKS provisioning and Helm install |
 | [Deployment: GCP (GKE)](docs/deployment-gcp.md) | Step-by-step GKE provisioning and Helm install |
 | [Deployment: Azure (AKS)](docs/deployment-azure.md) | Step-by-step AKS provisioning and Helm install |
-| [Running Benchmarks](docs/running-benchmarks.md) | Configuring connectivity, workloads, single runs, sweeps, concurrent workloads |
+| [Running Benchmarks](docs/running-benchmarks.md) | Targets, linking to and importing from the cluster manager, workloads, single runs, sweeps, concurrent workloads |
 | [Concurrent Workloads](docs/concurrent-workloads.md) | Complete reference for single runs, sweeps, and concurrent workloads with worker pools |
 | [Scaling Workers](docs/scaling-workers.md) | How to scale worker pods mid-engagement |
 | [Architecture](docs/architecture.md) | Component diagram, worker discovery, run lifecycle |
