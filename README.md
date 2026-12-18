@@ -17,7 +17,11 @@ OMB Cluster page. A Gantt timeline page shows overlapping runs side by side.
 
 ## Overview
 
-![Architecture](docs/architecture.svg)
+<p align="center"><img src="docs/images/architecture.svg" alt="An OMB install: the laptop runs make infra and make deploy once. OMB's cluster has a control-plane node pool (control plane, Prometheus and Grafana, a driver Job per run, the Cluster Autoscaler) and an autoscaling worker pool with one worker per node, plus more pools for concurrent runs. Workers send Kafka traffic to a cluster in a peered VPC, or to a cluster made by the Redpanda cluster manager in OMB's own VPC, whose API OMB only reads." width="100%"></p>
+
+<p align="center"><img src="docs/images/run-lifecycle.svg" alt="Starting a run in six steps: choose a target, refresh it from the cluster manager if it was imported, claim a worker pool, start the driver Job, warm up and measure, then finish: results parsed, pool released, topics deleted. If the refresh fails the run starts with the stored addresses and says so." width="100%"></p>
+
+<p align="center"><img src="docs/images/connections.svg" alt="During a run: workers reach the target's seed brokers over Kafka; OMB's Prometheus scrapes the brokers' metrics port; the driver Job drives the workers over HTTP port 9080; you reach the UI and Grafana through load balancers for allowed addresses only; the control plane uses the Kafka admin API and reads from the cluster manager with GET only." width="100%"></p>
 
 ## Prerequisites
 
@@ -184,6 +188,8 @@ from cluster manager** instead of typing its addresses (see below).
 The [Redpanda cluster manager](https://github.com/supahcraig/redpanda-cluster-manager)
 is a separate app that brings Redpanda clusters up and down. OMB benchmarks
 them. The two are separate installs that work together like this:
+
+<p align="center"><img src="docs/images/cluster-manager.svg" alt="OMB and the cluster manager. Spinning up: bring up OMB, install the cluster manager into OMB's VPC, link them on both Settings pages, bring up a cluster, import it. Linking: OMB's caller ranges go into the cluster manager's API callers, and its private address comes back into OMB's Cluster manager address. Every run refreshes an imported target with GET calls. Spinning down: delete the clusters, delete the callers, uninstall the cluster manager, then tear down OMB." width="100%"></p>
 
 - **They share a network.** The cluster manager is installed *into OMB's VPC*,
   so OMB's workers reach its clusters directly. That decides the order: **OMB
