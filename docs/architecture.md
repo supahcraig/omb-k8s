@@ -28,6 +28,10 @@ see `CLAUDE.md`.
 
 ## 1. System Overview
 
+<p align="center"><img src="images/architecture.svg" alt="An OMB install and what it benchmarks." width="100%"></p>
+
+<p align="center"><img src="images/connections.svg" alt="Who connects to what during a run." width="100%"></p>
+
 ```
 ┌─────────────────────────────────────────────────────────────────┐
 │  OMB k8s Cluster (EKS/GKE/AKS)  — namespace: omb               │
@@ -153,6 +157,8 @@ Java process state.
 ---
 
 ## 3. Benchmark Run Lifecycle
+
+<p align="center"><img src="images/run-lifecycle.svg" alt="Starting a run in six steps: choose a target, refresh it if imported, claim a worker pool, start the driver Job, warm up and measure, finish." width="100%"></p>
 
 ```
 SE clicks Run

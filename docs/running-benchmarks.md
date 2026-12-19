@@ -161,6 +161,8 @@ never changes anything there.
 Once the link works, you no longer copy a cluster's brokers and scrape targets
 across by hand.
 
+<p align="center"><img src="images/cluster-manager.svg" alt="OMB and the cluster manager: spinning up, linking the two Settings pages, the refresh every run does, and spinning down." width="100%"></p>
+
 1. On the **Targets** page, click **Import from cluster manager**. If no
    Cluster manager address is set, it sends you to Settings instead.
 2. The cluster manager's clusters are listed. Only running ones can be chosen;

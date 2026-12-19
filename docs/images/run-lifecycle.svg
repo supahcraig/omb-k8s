@@ -1,0 +1,159 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="470" viewBox="0 0 1280 470" role="img" aria-labelledby="title desc">
+  <title id="title">What starting a run does</title>
+  <desc id="desc">Six steps: choose a target, refresh it from the cluster manager if it was imported, claim a worker pool, start the driver Job, warm up and measure, then finish: results parsed, pool released, topics deleted. If the refresh fails the run starts with the stored addresses and says so.</desc>
+  <style>
+    svg { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }
+    .bg      { fill: #ffffff; }
+    .region  { fill: #f6f8fa; stroke: #d0d7de; stroke-dasharray: 6 5; }
+    .vpc     { fill: #eef2f6; stroke: #c3ccd5; }
+    .host    { fill: #ffffff; stroke: #8c959f; stroke-width: 1.5; }
+    .panel   { fill: #f6f8fa; stroke: #d0d7de; }
+    .chip    { fill: #ffffff; stroke: #d0d7de; }
+    .cp      { fill: #fff4ef; stroke: #e2401b; stroke-width: 1.5; }
+    .rp      { fill: #fff8f6; stroke: #f0a38f; }
+    .node    { fill: #ffffff; stroke: #f0a38f; }
+    .pod     { fill: #e2401b; }
+    .cloud   { fill: #eef6ff; stroke: #9ec5f4; }
+    .client  { fill: #effaf2; stroke: #8fd1a3; }
+    .laptop  { fill: #f6f8fa; stroke: #d0d7de; }
+    .warn    { fill: #fff8e5; stroke: #e5c46a; }
+    .t       { fill: #1f2328; }
+    .m       { fill: #59636e; }
+    .w       { fill: #ffffff; }
+    .a       { fill: #c4320f; }
+    .b       { fill: #0a5bb5; }
+    .g       { fill: #1a7f37; }
+    .h       { font-weight: 600; }
+    .mono    { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .ln      { stroke: #57606a; stroke-width: 1.5; fill: none; }
+    .lna     { stroke: #e2401b; stroke-width: 1.75; fill: none; }
+    .lnb     { stroke: #3d84d6; stroke-width: 1.5; fill: none; }
+    .lng     { stroke: #2da44e; stroke-width: 1.5; fill: none; }
+    .dash    { stroke-dasharray: 5 4; }
+    .arr     { fill: #57606a; }
+    .arra    { fill: #e2401b; }
+    .arrb    { fill: #3d84d6; }
+    .arrg    { fill: #2da44e; }
+    .badge   { fill: #1f2328; }
+    @media (prefers-color-scheme: dark) {
+      .bg      { fill: #0d1117; }
+      .region  { fill: #111720; stroke: #3d444d; }
+      .vpc     { fill: #151c26; stroke: #3d444d; }
+      .host    { fill: #0d1117; stroke: #6e7681; }
+      .panel   { fill: #161b22; stroke: #30363d; }
+      .chip    { fill: #0d1117; stroke: #30363d; }
+      .cp      { fill: #2a160f; stroke: #f0643f; }
+      .rp      { fill: #1d1311; stroke: #7a3a2a; }
+      .node    { fill: #0d1117; stroke: #7a3a2a; }
+      .pod     { fill: #e2401b; }
+      .cloud   { fill: #0f1b2b; stroke: #2f5f97; }
+      .client  { fill: #0f1f16; stroke: #2e6b3f; }
+      .laptop  { fill: #161b22; stroke: #30363d; }
+      .warn    { fill: #231d0b; stroke: #7d6a2a; }
+      .t       { fill: #e6edf3; }
+      .m       { fill: #9198a1; }
+      .a       { fill: #ff7b59; }
+      .b       { fill: #6cb0ff; }
+      .g       { fill: #56d364; }
+      .ln      { stroke: #8b949e; }
+      .arr     { fill: #8b949e; }
+      .lnb     { stroke: #58a6ff; }
+      .arrb    { fill: #58a6ff; }
+      .badge   { fill: #e6edf3; }
+    }
+  </style>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arr" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="arra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arra" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="arrb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrb" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrg" d="M0,0 L10,5 L0,10 z"/></marker>
+  </defs>
+  <rect class="bg" x="0" y="0" width="1280" height="470" rx="16"/>
+  <text class="t h" x="32" y="46" font-size="21">What starting a run does</text>
+  <text class="m" x="32" y="70" font-size="13">The run is stored first and launched in the background, so the page opens at once and follows it live.</text>
+
+  <!-- Step 1: Choose a target -->
+  <rect class="panel" x="32" y="104" width="184" height="172" rx="10"/>
+  <circle class="badge" cx="56" cy="130" r="10"/>
+  <text class="bg" x="56" y="134" font-size="12" font-weight="700" text-anchor="middle">1</text>
+  <text class="t h" x="74" y="135" font-size="14">Choose a target</text>
+  <text class="m" x="48" y="168" font-size="12">New Run: a target, the</text>
+  <text class="m" x="48" y="186" font-size="12">driver and workload YAML</text>
+  <rect class="client" x="48" y="230" width="152" height="30" rx="15"/>
+  <text class="g h" x="124.0" y="250" font-size="12" text-anchor="middle">You</text>
+  <path class="ln" d="M218,134 L235,134" marker-end="url(#arr)"/>
+
+  <!-- Step 2: Refresh it -->
+  <rect class="panel" x="238" y="104" width="184" height="172" rx="10"/>
+  <circle class="badge" cx="262" cy="130" r="10"/>
+  <text class="bg" x="262" y="134" font-size="12" font-weight="700" text-anchor="middle">2</text>
+  <text class="t h" x="280" y="135" font-size="14">Refresh it</text>
+  <text class="m" x="254" y="168" font-size="12">imported targets only:</text>
+  <text class="m" x="254" y="186" font-size="12">new brokers from the</text>
+  <text class="m" x="254" y="204" font-size="12">cluster manager</text>
+  <rect class="cp" x="254" y="230" width="152" height="30" rx="15"/>
+  <text class="a h" x="330.0" y="250" font-size="12" text-anchor="middle">Control plane</text>
+  <path class="ln" d="M424,134 L441,134" marker-end="url(#arr)"/>
+
+  <!-- Step 3: Claim a pool -->
+  <rect class="panel" x="444" y="104" width="184" height="172" rx="10"/>
+  <circle class="badge" cx="468" cy="130" r="10"/>
+  <text class="bg" x="468" y="134" font-size="12" font-weight="700" text-anchor="middle">3</text>
+  <text class="t h" x="486" y="135" font-size="14">Claim a pool</text>
+  <text class="m" x="460" y="168" font-size="12">pending until the pool&#x27;s</text>
+  <text class="m" x="460" y="186" font-size="12">workers answer;</text>
+  <text class="m" x="460" y="204" font-size="12">one run per pool</text>
+  <rect class="cp" x="460" y="230" width="152" height="30" rx="15"/>
+  <text class="a h" x="536.0" y="250" font-size="12" text-anchor="middle">Control plane</text>
+  <path class="ln" d="M630,134 L647,134" marker-end="url(#arr)"/>
+
+  <!-- Step 4: Start the driver -->
+  <rect class="panel" x="650" y="104" width="184" height="172" rx="10"/>
+  <circle class="badge" cx="674" cy="130" r="10"/>
+  <text class="bg" x="674" y="134" font-size="12" font-weight="700" text-anchor="middle">4</text>
+  <text class="t h" x="692" y="135" font-size="14">Start the driver</text>
+  <text class="m" x="666" y="168" font-size="12">ConfigMap omb-run-&lt;id&gt;,</text>
+  <text class="m" x="666" y="186" font-size="12">then a Job that lists</text>
+  <text class="m" x="666" y="204" font-size="12">the pool&#x27;s workers</text>
+  <rect class="chip" x="666" y="230" width="152" height="30" rx="15"/>
+  <text class="t h" x="742.0" y="250" font-size="12" text-anchor="middle">Kubernetes</text>
+  <path class="ln" d="M836,134 L853,134" marker-end="url(#arr)"/>
+
+  <!-- Step 5: Warm up, measure -->
+  <rect class="panel" x="856" y="104" width="184" height="172" rx="10"/>
+  <circle class="badge" cx="880" cy="130" r="10"/>
+  <text class="bg" x="880" y="134" font-size="12" font-weight="700" text-anchor="middle">5</text>
+  <text class="t h" x="898" y="135" font-size="14">Warm up, measure</text>
+  <text class="m" x="872" y="168" font-size="12">workers produce and</text>
+  <text class="m" x="872" y="186" font-size="12">consume; samples every</text>
+  <text class="m" x="872" y="204" font-size="12">15 s, logs streamed</text>
+  <rect class="rp" x="872" y="230" width="152" height="30" rx="15"/>
+  <text class="a h" x="948.0" y="250" font-size="12" text-anchor="middle">OMB workers</text>
+  <path class="ln" d="M1042,134 L1059,134" marker-end="url(#arr)"/>
+
+  <!-- Step 6: Finish -->
+  <rect class="panel" x="1062" y="104" width="184" height="172" rx="10"/>
+  <circle class="badge" cx="1086" cy="130" r="10"/>
+  <text class="bg" x="1086" y="134" font-size="12" font-weight="700" text-anchor="middle">6</text>
+  <text class="t h" x="1104" y="135" font-size="14">Finish</text>
+  <text class="m" x="1078" y="168" font-size="12">results parsed, pool</text>
+  <text class="m" x="1078" y="186" font-size="12">released, topics</text>
+  <text class="m" x="1078" y="204" font-size="12">omb-r&lt;id&gt;- deleted</text>
+  <rect class="cp" x="1078" y="230" width="152" height="30" rx="15"/>
+  <text class="a h" x="1154.0" y="250" font-size="12" text-anchor="middle">Control plane</text>
+
+  <!-- Refresh fails -->
+  <path class="ln" d="M330,278 L330,314" marker-end="url(#arr)"/>
+  <rect class="warn" x="32" y="316" width="470" height="122" rx="10"/>
+  <text class="t h" x="48" y="342" font-size="14">Could not refresh?</text>
+  <text class="m" x="48" y="366" font-size="12.5">The cluster manager is unreachable, or the cluster is not running.</text>
+  <text class="m" x="48" y="385" font-size="12.5">The run starts anyway with the stored addresses, and its page</text>
+  <text class="m" x="48" y="404" font-size="12.5">shows Target not refreshed at launch with the reason.</text>
+
+  <!-- While it runs -->
+  <rect class="panel" x="526" y="316" width="722" height="122" rx="10"/>
+  <text class="t h" x="542" y="342" font-size="14">While it runs, and after</text>
+  <text class="m" x="542" y="366" font-size="12.5">Live: driver logs over a WebSocket, throughput and worker CPU and memory charts, Grafana filtered on</text>
+  <text class="m" x="542" y="385" font-size="12.5">omb_target. Latency comes from OMB&#x27;s own HDR histograms once the run completes. A sweep runs these</text>
+  <text class="m" x="542" y="404" font-size="12.5">steps once per combination of its axes, with a cooldown between runs.</text>
+</svg>

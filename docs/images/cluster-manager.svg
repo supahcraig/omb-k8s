@@ -1,0 +1,193 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="730" viewBox="0 0 1280 730" role="img" aria-labelledby="title desc">
+  <title id="title">OMB and the Redpanda cluster manager</title>
+  <desc id="desc">Spinning up: bring up OMB, install the cluster manager into OMB&#x27;s VPC, link them on both Settings pages, bring up a cluster, import it. Linking: OMB&#x27;s caller ranges go into the cluster manager&#x27;s API callers, and its private address comes back into OMB&#x27;s Cluster manager address. Every run refreshes an imported target with GET calls. Spinning down: delete the clusters, delete the callers, uninstall the cluster manager, then tear down OMB.</desc>
+  <style>
+    svg { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }
+    .bg      { fill: #ffffff; }
+    .region  { fill: #f6f8fa; stroke: #d0d7de; stroke-dasharray: 6 5; }
+    .vpc     { fill: #eef2f6; stroke: #c3ccd5; }
+    .host    { fill: #ffffff; stroke: #8c959f; stroke-width: 1.5; }
+    .panel   { fill: #f6f8fa; stroke: #d0d7de; }
+    .chip    { fill: #ffffff; stroke: #d0d7de; }
+    .cp      { fill: #fff4ef; stroke: #e2401b; stroke-width: 1.5; }
+    .rp      { fill: #fff8f6; stroke: #f0a38f; }
+    .node    { fill: #ffffff; stroke: #f0a38f; }
+    .pod     { fill: #e2401b; }
+    .cloud   { fill: #eef6ff; stroke: #9ec5f4; }
+    .client  { fill: #effaf2; stroke: #8fd1a3; }
+    .laptop  { fill: #f6f8fa; stroke: #d0d7de; }
+    .warn    { fill: #fff8e5; stroke: #e5c46a; }
+    .t       { fill: #1f2328; }
+    .m       { fill: #59636e; }
+    .w       { fill: #ffffff; }
+    .a       { fill: #c4320f; }
+    .b       { fill: #0a5bb5; }
+    .g       { fill: #1a7f37; }
+    .h       { font-weight: 600; }
+    .mono    { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .ln      { stroke: #57606a; stroke-width: 1.5; fill: none; }
+    .lna     { stroke: #e2401b; stroke-width: 1.75; fill: none; }
+    .lnb     { stroke: #3d84d6; stroke-width: 1.5; fill: none; }
+    .lng     { stroke: #2da44e; stroke-width: 1.5; fill: none; }
+    .dash    { stroke-dasharray: 5 4; }
+    .arr     { fill: #57606a; }
+    .arra    { fill: #e2401b; }
+    .arrb    { fill: #3d84d6; }
+    .arrg    { fill: #2da44e; }
+    .badge   { fill: #1f2328; }
+    @media (prefers-color-scheme: dark) {
+      .bg      { fill: #0d1117; }
+      .region  { fill: #111720; stroke: #3d444d; }
+      .vpc     { fill: #151c26; stroke: #3d444d; }
+      .host    { fill: #0d1117; stroke: #6e7681; }
+      .panel   { fill: #161b22; stroke: #30363d; }
+      .chip    { fill: #0d1117; stroke: #30363d; }
+      .cp      { fill: #2a160f; stroke: #f0643f; }
+      .rp      { fill: #1d1311; stroke: #7a3a2a; }
+      .node    { fill: #0d1117; stroke: #7a3a2a; }
+      .pod     { fill: #e2401b; }
+      .cloud   { fill: #0f1b2b; stroke: #2f5f97; }
+      .client  { fill: #0f1f16; stroke: #2e6b3f; }
+      .laptop  { fill: #161b22; stroke: #30363d; }
+      .warn    { fill: #231d0b; stroke: #7d6a2a; }
+      .t       { fill: #e6edf3; }
+      .m       { fill: #9198a1; }
+      .a       { fill: #ff7b59; }
+      .b       { fill: #6cb0ff; }
+      .g       { fill: #56d364; }
+      .ln      { stroke: #8b949e; }
+      .arr     { fill: #8b949e; }
+      .lnb     { stroke: #58a6ff; }
+      .arrb    { fill: #58a6ff; }
+      .badge   { fill: #e6edf3; }
+    }
+  </style>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arr" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="arra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arra" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="arrb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrb" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrg" d="M0,0 L10,5 L0,10 z"/></marker>
+  </defs>
+  <rect class="bg" x="0" y="0" width="1280" height="730" rx="16"/>
+  <text class="t h" x="32" y="46" font-size="21">OMB and the Redpanda cluster manager</text>
+  <text class="m" x="32" y="70" font-size="13">The cluster manager lives in OMB&#x27;s VPC: OMB goes up first and comes down last. OMB only ever reads from it.</text>
+  <text class="t h" x="32" y="112" font-size="15">Spinning up</text>
+
+  <!-- Up 1: Bring up OMB -->
+  <rect class="panel" x="32" y="126" width="224" height="160" rx="10"/>
+  <circle class="badge" cx="56" cy="152" r="10"/>
+  <text class="bg" x="56" y="156" font-size="12" font-weight="700" text-anchor="middle">1</text>
+  <text class="t h" x="74" y="157" font-size="14">Bring up OMB</text>
+  <text class="m" x="48" y="190" font-size="12">this repo</text>
+  <text class="m" x="48" y="208" font-size="12">make up CLOUD=aws</text>
+  <rect class="chip" x="48" y="240" width="192" height="30" rx="15"/>
+  <text class="t h" x="144.0" y="260" font-size="12" text-anchor="middle">omb-k8s</text>
+  <path class="ln" d="M258,152 L277,152" marker-end="url(#arr)"/>
+
+  <!-- Up 2: Install the manager -->
+  <rect class="panel" x="280" y="126" width="224" height="160" rx="10"/>
+  <circle class="badge" cx="304" cy="152" r="10"/>
+  <text class="bg" x="304" y="156" font-size="12" font-weight="700" text-anchor="middle">2</text>
+  <text class="t h" x="322" y="157" font-size="14">Install the manager</text>
+  <text class="m" x="296" y="190" font-size="12">into OMB&#x27;s VPC</text>
+  <text class="m" x="296" y="208" font-size="12">make install VPC=&lt;omb vpc&gt;</text>
+  <rect class="cp" x="296" y="240" width="192" height="30" rx="15"/>
+  <text class="a h" x="392.0" y="260" font-size="12" text-anchor="middle">cluster manager</text>
+  <path class="ln" d="M506,152 L525,152" marker-end="url(#arr)"/>
+
+  <!-- Up 3: Link them -->
+  <rect class="panel" x="528" y="126" width="224" height="160" rx="10"/>
+  <circle class="badge" cx="552" cy="152" r="10"/>
+  <text class="bg" x="552" y="156" font-size="12" font-weight="700" text-anchor="middle">3</text>
+  <text class="t h" x="570" y="157" font-size="14">Link them</text>
+  <text class="m" x="544" y="190" font-size="12">once per pair of installs;</text>
+  <text class="m" x="544" y="208" font-size="12">see below</text>
+  <rect class="client" x="544" y="240" width="192" height="30" rx="15"/>
+  <text class="g h" x="640.0" y="260" font-size="12" text-anchor="middle">Both Settings pages</text>
+  <path class="ln" d="M754,152 L773,152" marker-end="url(#arr)"/>
+
+  <!-- Up 4: Bring up a cluster -->
+  <rect class="panel" x="776" y="126" width="224" height="160" rx="10"/>
+  <circle class="badge" cx="800" cy="152" r="10"/>
+  <text class="bg" x="800" y="156" font-size="12" font-weight="700" text-anchor="middle">4</text>
+  <text class="t h" x="818" y="157" font-size="14">Bring up a cluster</text>
+  <text class="m" x="792" y="190" font-size="12">in the cluster manager;</text>
+  <text class="m" x="792" y="208" font-size="12">brokers in OMB&#x27;s VPC</text>
+  <rect class="cp" x="792" y="240" width="192" height="30" rx="15"/>
+  <text class="a h" x="888.0" y="260" font-size="12" text-anchor="middle">cluster manager</text>
+  <path class="ln" d="M1002,152 L1021,152" marker-end="url(#arr)"/>
+
+  <!-- Up 5: Import it -->
+  <rect class="panel" x="1024" y="126" width="224" height="160" rx="10"/>
+  <circle class="badge" cx="1048" cy="152" r="10"/>
+  <text class="bg" x="1048" y="156" font-size="12" font-weight="700" text-anchor="middle">5</text>
+  <text class="t h" x="1066" y="157" font-size="14">Import it</text>
+  <text class="m" x="1040" y="190" font-size="12">Targets, Import from</text>
+  <text class="m" x="1040" y="208" font-size="12">cluster manager, Save</text>
+  <rect class="chip" x="1040" y="240" width="192" height="30" rx="15"/>
+  <text class="t h" x="1136.0" y="260" font-size="12" text-anchor="middle">OMB</text>
+
+  <!-- The link -->
+  <text class="t h" x="32" y="330" font-size="15">Linking: what you carry between the two Settings pages</text>
+  <rect class="chip" x="32" y="344" width="300" height="170" rx="10"/>
+  <text class="t h" x="48" y="370" font-size="14">OMB, Settings</text>
+  <text class="m h" x="48" y="396" font-size="12">This install&#x27;s network</text>
+  <text class="m" x="48" y="416" font-size="12">cloud, region, VPC ID and the</text>
+  <text class="m" x="48" y="433" font-size="12">caller ranges, with copy buttons</text>
+  <text class="m h" x="48" y="464" font-size="12">Cluster manager address</text>
+  <text class="m" x="48" y="484" font-size="12">paste it, then Test and Save</text>
+  <rect class="cp" x="452" y="344" width="300" height="170" rx="10"/>
+  <text class="a h" x="468" y="370" font-size="14">Cluster manager, Settings</text>
+  <text class="m h" x="468" y="396" font-size="12">API callers</text>
+  <text class="m" x="468" y="416" font-size="12">add each OMB range as a caller.</text>
+  <text class="m" x="468" y="433" font-size="12">A caller gets the whole API,</text>
+  <text class="m" x="468" y="450" font-size="12">so nothing wider.</text>
+  <text class="m" x="468" y="484" font-size="12">its private address appears</text>
+  <text class="m" x="468" y="500" font-size="12">a minute or two later</text>
+  <path class="ln" d="M334,410 L450,410" marker-end="url(#arr)"/>
+  <text class="t h" x="346" y="400" font-size="12">caller ranges</text>
+  <path class="ln" d="M450,478 L334,478" marker-end="url(#arr)"/>
+  <text class="t h" x="346" y="468" font-size="12">private address</text>
+
+  <!-- Every run -->
+  <rect class="client" x="788" y="344" width="460" height="170" rx="10"/>
+  <text class="t h" x="804" y="370" font-size="14">Every run and sweep, by itself</text>
+  <text class="m" x="804" y="394" font-size="12">Reads GET /api/clusters, then /api/clusters/&lt;id&gt;/connection.</text>
+  <text class="m" x="804" y="411" font-size="12">Replaces the target&#x27;s seed brokers, scrape targets and zone.</text>
+  <text class="m" x="804" y="428" font-size="12">Points the run&#x27;s bootstrap.servers at the new brokers.</text>
+  <text class="m" x="804" y="445" font-size="12"></text>
+  <text class="m" x="804" y="462" font-size="12">Bring a cluster down and up, then just run or re-run.</text>
+  <text class="m" x="804" y="479" font-size="12">Unreachable or not running: the run starts with the</text>
+  <text class="m" x="804" y="496" font-size="12">stored addresses and its page says why.</text>
+
+  <!-- Spinning down -->
+  <text class="t h" x="32" y="558" font-size="15">Spinning down</text>
+  <rect class="panel" x="32" y="572" width="286" height="104" rx="10"/>
+  <circle class="badge" cx="56" cy="598" r="10"/>
+  <text class="bg" x="56" y="602" font-size="12" font-weight="700" text-anchor="middle">1</text>
+  <text class="t h" x="74" y="603" font-size="14">Delete its clusters</text>
+  <text class="m" x="48" y="636" font-size="12">in the cluster manager;</text>
+  <text class="m" x="48" y="654" font-size="12">wait for each to finish</text>
+  <path class="ln" d="M320,598 L339,598" marker-end="url(#arr)"/>
+  <rect class="panel" x="342" y="572" width="286" height="104" rx="10"/>
+  <circle class="badge" cx="366" cy="598" r="10"/>
+  <text class="bg" x="366" y="602" font-size="12" font-weight="700" text-anchor="middle">2</text>
+  <text class="t h" x="384" y="603" font-size="14">Delete the callers</text>
+  <text class="m" x="358" y="636" font-size="12">Settings, API callers;</text>
+  <text class="m" x="358" y="654" font-size="12">wait until no address</text>
+  <path class="ln" d="M630,598 L649,598" marker-end="url(#arr)"/>
+  <rect class="panel" x="652" y="572" width="286" height="104" rx="10"/>
+  <circle class="badge" cx="676" cy="598" r="10"/>
+  <text class="bg" x="676" y="602" font-size="12" font-weight="700" text-anchor="middle">3</text>
+  <text class="t h" x="694" y="603" font-size="14">Uninstall the manager</text>
+  <text class="m" x="668" y="636" font-size="12">make uninstall CLOUD=aws</text>
+  <text class="m" x="668" y="654" font-size="12">in its repo</text>
+  <path class="ln" d="M940,598 L959,598" marker-end="url(#arr)"/>
+  <rect class="warn" x="962" y="572" width="286" height="104" rx="10"/>
+  <circle class="badge" cx="986" cy="598" r="10"/>
+  <text class="bg" x="986" y="602" font-size="12" font-weight="700" text-anchor="middle">4</text>
+  <text class="t h" x="1004" y="603" font-size="14">Tear down OMB</text>
+  <text class="m" x="978" y="636" font-size="12">make down CLOUD=aws;</text>
+  <text class="m" x="978" y="654" font-size="12">its database goes too</text>
+  <text class="m" x="32" y="704" font-size="12.5">OMB cannot delete its VPC while the cluster manager&#x27;s subnets and NAT are in it. After a rebuild OMB has a new VPC, so install the manager and link them again.</text>
+</svg>

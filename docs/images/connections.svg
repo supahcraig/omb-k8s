@@ -1,0 +1,140 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="500" viewBox="0 0 1280 500" role="img" aria-labelledby="title desc">
+  <title id="title">Who connects to what during a run</title>
+  <desc id="desc">OMB workers reach the target&#x27;s seed brokers over Kafka; OMB&#x27;s Prometheus scrapes the brokers&#x27; metrics port. The driver Job drives the workers over HTTP port 9080. You reach the UI and Grafana through load balancers that admit allowed addresses only. The control plane uses the Kafka admin API for connection tests and topic cleanup, and reads from the cluster manager&#x27;s private address with GET only.</desc>
+  <style>
+    svg { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }
+    .bg      { fill: #ffffff; }
+    .region  { fill: #f6f8fa; stroke: #d0d7de; stroke-dasharray: 6 5; }
+    .vpc     { fill: #eef2f6; stroke: #c3ccd5; }
+    .host    { fill: #ffffff; stroke: #8c959f; stroke-width: 1.5; }
+    .panel   { fill: #f6f8fa; stroke: #d0d7de; }
+    .chip    { fill: #ffffff; stroke: #d0d7de; }
+    .cp      { fill: #fff4ef; stroke: #e2401b; stroke-width: 1.5; }
+    .rp      { fill: #fff8f6; stroke: #f0a38f; }
+    .node    { fill: #ffffff; stroke: #f0a38f; }
+    .pod     { fill: #e2401b; }
+    .cloud   { fill: #eef6ff; stroke: #9ec5f4; }
+    .client  { fill: #effaf2; stroke: #8fd1a3; }
+    .laptop  { fill: #f6f8fa; stroke: #d0d7de; }
+    .warn    { fill: #fff8e5; stroke: #e5c46a; }
+    .t       { fill: #1f2328; }
+    .m       { fill: #59636e; }
+    .w       { fill: #ffffff; }
+    .a       { fill: #c4320f; }
+    .b       { fill: #0a5bb5; }
+    .g       { fill: #1a7f37; }
+    .h       { font-weight: 600; }
+    .mono    { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .ln      { stroke: #57606a; stroke-width: 1.5; fill: none; }
+    .lna     { stroke: #e2401b; stroke-width: 1.75; fill: none; }
+    .lnb     { stroke: #3d84d6; stroke-width: 1.5; fill: none; }
+    .lng     { stroke: #2da44e; stroke-width: 1.5; fill: none; }
+    .dash    { stroke-dasharray: 5 4; }
+    .arr     { fill: #57606a; }
+    .arra    { fill: #e2401b; }
+    .arrb    { fill: #3d84d6; }
+    .arrg    { fill: #2da44e; }
+    .badge   { fill: #1f2328; }
+    @media (prefers-color-scheme: dark) {
+      .bg      { fill: #0d1117; }
+      .region  { fill: #111720; stroke: #3d444d; }
+      .vpc     { fill: #151c26; stroke: #3d444d; }
+      .host    { fill: #0d1117; stroke: #6e7681; }
+      .panel   { fill: #161b22; stroke: #30363d; }
+      .chip    { fill: #0d1117; stroke: #30363d; }
+      .cp      { fill: #2a160f; stroke: #f0643f; }
+      .rp      { fill: #1d1311; stroke: #7a3a2a; }
+      .node    { fill: #0d1117; stroke: #7a3a2a; }
+      .pod     { fill: #e2401b; }
+      .cloud   { fill: #0f1b2b; stroke: #2f5f97; }
+      .client  { fill: #0f1f16; stroke: #2e6b3f; }
+      .laptop  { fill: #161b22; stroke: #30363d; }
+      .warn    { fill: #231d0b; stroke: #7d6a2a; }
+      .t       { fill: #e6edf3; }
+      .m       { fill: #9198a1; }
+      .a       { fill: #ff7b59; }
+      .b       { fill: #6cb0ff; }
+      .g       { fill: #56d364; }
+      .ln      { stroke: #8b949e; }
+      .arr     { fill: #8b949e; }
+      .lnb     { stroke: #58a6ff; }
+      .arrb    { fill: #58a6ff; }
+      .badge   { fill: #e6edf3; }
+    }
+  </style>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arr" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="arra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arra" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="arrb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrb" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrg" d="M0,0 L10,5 L0,10 z"/></marker>
+  </defs>
+  <rect class="bg" x="0" y="0" width="1280" height="500" rx="16"/>
+  <text class="t h" x="32" y="46" font-size="21">Who connects to what during a run</text>
+  <text class="m" x="32" y="70" font-size="13">Brokers must admit OMB&#x27;s ranges: a cluster manager cluster&#x27;s client ranges, or the peered cluster&#x27;s security group.</text>
+
+  <!-- Clients of the brokers -->
+  <rect class="rp" x="32" y="104" width="270" height="96" rx="10"/>
+  <text class="t h" x="48" y="130" font-size="14">OMB workers</text>
+  <text class="m" x="48" y="154" font-size="12.5">Kafka producers and consumers,</text>
+  <text class="m" x="48" y="172" font-size="12.5">driven by the run&#x27;s driver Job</text>
+  <rect class="client" x="32" y="222" width="270" height="96" rx="10"/>
+  <text class="t h" x="48" y="248" font-size="14">Prometheus (OMB&#x27;s)</text>
+  <text class="m" x="48" y="272" font-size="12.5">the target&#x27;s scrape targets,</text>
+  <text class="m" x="48" y="290" font-size="12.5">or its scrape YAML for BYOC</text>
+
+  <!-- Target cluster -->
+  <rect class="rp" x="440" y="96" width="380" height="238" rx="12"/>
+  <text x="458" y="122" font-size="14"><tspan class="t h">Target cluster </tspan><tspan class="a h">alpha</tspan></text>
+  <rect class="node" x="458" y="140" width="344" height="44" rx="8"/>
+  <rect class="pod" x="470" y="150" width="92" height="24" rx="12"/>
+  <text class="w h" x="516.0" y="166" font-size="11.5" text-anchor="middle">broker-0</text>
+  <text class="m" x="574" y="167" font-size="11.5">seed broker · metrics on :9644</text>
+  <rect class="node" x="458" y="196" width="344" height="44" rx="8"/>
+  <rect class="pod" x="470" y="206" width="92" height="24" rx="12"/>
+  <text class="w h" x="516.0" y="222" font-size="11.5" text-anchor="middle">broker-1</text>
+  <text class="m" x="574" y="223" font-size="11.5">seed broker · metrics on :9644</text>
+  <rect class="node" x="458" y="252" width="344" height="44" rx="8"/>
+  <rect class="pod" x="470" y="262" width="92" height="24" rx="12"/>
+  <text class="w h" x="516.0" y="278" font-size="11.5" text-anchor="middle">broker-2</text>
+  <text class="m" x="574" y="279" font-size="11.5">seed broker · metrics on :9644</text>
+  <path class="lna" d="M304,156 L438,156" marker-end="url(#arra)"/>
+  <text class="a h" x="316" y="146" font-size="12">Kafka</text>
+  <text class="m" x="316" y="176" font-size="11.5">seed brokers</text>
+  <path class="lnb dash" d="M304,272 L438,272" marker-end="url(#arrb)"/>
+  <text class="b h" x="316" y="262" font-size="12">broker :9644</text>
+  <text class="m" x="316" y="292" font-size="11.5">metrics</text>
+
+  <!-- Control plane and you -->
+  <rect class="cp" x="958" y="226" width="290" height="108" rx="10"/>
+  <text class="a h" x="974" y="252" font-size="14">Control plane</text>
+  <text class="m" x="974" y="276" font-size="12.5">UI and API, on the control-plane</text>
+  <text class="m" x="974" y="294" font-size="12.5">node pool</text>
+  <path class="ln" d="M956,262 L822,262" marker-end="url(#arr)"/>
+  <text class="t h" x="838" y="252" font-size="12">Kafka admin</text>
+  <text class="m" x="838" y="284" font-size="11.5">test, topic cleanup</text>
+  <rect class="client" x="958" y="96" width="138" height="108" rx="10"/>
+  <text class="t h" x="972" y="120" font-size="14">You</text>
+  <text class="m" x="972" y="142" font-size="11.5">UI and Grafana</text>
+  <text class="m" x="972" y="158" font-size="11.5">load balancers,</text>
+  <text class="m" x="972" y="174" font-size="11.5">allowed addresses</text>
+  <text class="m" x="972" y="190" font-size="11.5">only</text>
+  <path class="ln" d="M1027,206 L1027,224" marker-end="url(#arr)"/>
+  <rect class="chip" x="1110" y="96" width="138" height="108" rx="10"/>
+  <text class="t h" x="1124" y="120" font-size="14">driver Job</text>
+  <text class="m" x="1124" y="142" font-size="11.5">tells each worker</text>
+  <text class="m" x="1124" y="158" font-size="11.5">what to do, over</text>
+  <text class="m" x="1124" y="174" font-size="11.5">HTTP :9080</text>
+  <path class="ln" d="M1179,96 L1179,88 L170,88 L170,102" marker-end="url(#arr)"/>
+
+  <!-- Cluster manager -->
+  <rect class="chip" x="958" y="366" width="290" height="104" rx="10"/>
+  <text class="t h" x="974" y="392" font-size="14">Redpanda cluster manager</text>
+  <text class="m" x="974" y="416" font-size="12.5">its private API address, which</text>
+  <text class="m" x="974" y="434" font-size="12.5">admits only OMB&#x27;s caller ranges</text>
+  <path class="lng dash" d="M1103,336 L1103,364" marker-end="url(#arrg)"/>
+  <text class="g h" x="1113" y="356" font-size="12">GET only</text>
+  <rect class="panel" x="32" y="366" width="788" height="104" rx="10"/>
+  <text class="t h" x="48" y="392" font-size="14">When the cluster comes from the cluster manager</text>
+  <text class="m" x="48" y="416" font-size="12.5">It is in OMB&#x27;s VPC, and its broker pod addresses change at every bring-up. Before each run or sweep</text>
+  <text class="m" x="48" y="435" font-size="12.5">the control plane reads them again (GET /api/clusters, then /connection) and updates the target.</text>
+</svg>
