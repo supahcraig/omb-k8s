@@ -123,6 +123,16 @@ body {
   border-top: 1px solid rgba(255,255,255,0.07);
 }
 
+/* The control plane's version, at the foot of the nav. */
+.nav-version {
+  padding: 8px 16px 12px;
+  font-size: 11px;
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+  color: rgba(255,255,255,0.4);
+  cursor: default;
+  user-select: all;
+}
+
 .nav-link-sub {
   display: flex;
   align-items: center;

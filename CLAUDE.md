@@ -102,6 +102,16 @@ so `DriverForm` can embed it directly in the generated YAML.
 10 000 ms. The UI overrides this to 1000 ms for better live chart resolution. Do
 not revert to 10 000 — SEs can increase it manually for very long runs.
 
+**The version is built into the image, never passed at deploy time.** The
+Dockerfile's last stage takes `OMB_BUILD_VERSION`, `OMB_BUILD_COMMIT` and
+`OMB_BUILD_TIME` as build args (OCI labels too) and `GET /api/meta` returns them
+under `build`. The publish workflow decides "release or not": a push to `main`
+whose `VERSION` tag is not yet on ghcr publishes `:<version>` and labels the
+image `0.1.0`; anything else is `0.1.0+<sha7>`. `make image` labels
+`…+<sha7>.local[.dirty]`; a plain `docker build` says `dev`. Do not add a chart
+value or env override for these: it could claim a version the image is not.
+Nothing checks a registry or GitHub at run time.
+
 ## Frontend design decisions
 
 **DriverForm and WorkloadForm never own YAML display.** Both are pure form inputs

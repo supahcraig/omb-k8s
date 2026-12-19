@@ -32,4 +32,17 @@ ENV OMB_DB_PATH=/data/omb_ui.db \
 
 EXPOSE 8000
 
+# What this image is, for the UI and GET /api/meta. Last, so a new commit rebuilds
+# only this layer. Set by the publish workflow and `make image`; a plain
+# `docker build` says "dev". Never set at deploy time: it must describe the image.
+ARG OMB_BUILD_VERSION=dev
+ARG OMB_BUILD_COMMIT=
+ARG OMB_BUILD_TIME=
+LABEL org.opencontainers.image.version="${OMB_BUILD_VERSION}" \
+      org.opencontainers.image.revision="${OMB_BUILD_COMMIT}" \
+      org.opencontainers.image.created="${OMB_BUILD_TIME}"
+ENV OMB_BUILD_VERSION="${OMB_BUILD_VERSION}" \
+    OMB_BUILD_COMMIT="${OMB_BUILD_COMMIT}" \
+    OMB_BUILD_TIME="${OMB_BUILD_TIME}"
+
 CMD ["sh", "-c", "exec uvicorn main:app --host 0.0.0.0 --port ${PORT:-8000}"]

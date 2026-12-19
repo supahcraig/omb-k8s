@@ -301,6 +301,16 @@ class TargetRefreshOut(BaseModel):
 # ---------------------------------------------------------------------------
 
 
+class BuildOut(BaseModel):
+    version: str  # "0.1.0", "0.1.0+689fbf7", "0.1.0+689fbf7.local[.dirty]" or "dev"
+    commit: str   # full commit ID, or "" for a dev build
+    built: str    # UTC, ISO 8601, or "" for a dev build
+
+
+class MetaOut(BaseModel):
+    build: BuildOut
+
+
 class BenchmarkBehaviorConfig(BaseModel):
     # Minutes to keep concurrent worker pools warm after a run completes.
     # 0 = Manual only (no automatic teardown).

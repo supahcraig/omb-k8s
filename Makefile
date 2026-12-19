@@ -41,7 +41,14 @@ SHELL   := /bin/bash
 STRICT  := set -euo pipefail
 .DEFAULT_GOAL := help
 
-.PHONY: help up infra kubeconfig deploy refresh allow-me urls status env down
+.PHONY: help up infra kubeconfig deploy refresh allow-me urls status env down image
+
+# `make image`: a control plane image of your own, labelled so the UI says so.
+VERSION       := $(shell tr -d '[:space:]' < $(ROOT)/VERSION 2>/dev/null)
+IMAGE         ?= omb-control-plane:local
+BUILD_COMMIT   = $(shell git -C $(ROOT) rev-parse HEAD 2>/dev/null)
+BUILD_DIRTY    = $(if $(shell git -C $(ROOT) status --porcelain --untracked-files=no 2>/dev/null),.dirty)
+BUILD_VERSION  = $(VERSION)+$(shell git -C $(ROOT) rev-parse --short=7 HEAD 2>/dev/null).local$(BUILD_DIRTY)
 
 help: ## Show this help
 	@echo "Usage: make <target> CLOUD=aws|azure|gcp   (current: CLOUD=$(CLOUD))"
@@ -159,3 +166,10 @@ down: ## DESTROY everything: uninstall the chart, then terraform destroy
 	fi
 	$(TF) destroy $(TF_VAR_FILE) $(if $(CONFIRM),-auto-approve,)
 	@rm -f "$(KUBECONFIG)"
+
+image: ## Build a control plane image of your own (not pushed); the UI shows <version>+<commit>.local
+	docker build --platform linux/amd64 -t $(IMAGE) \
+	  --build-arg OMB_BUILD_VERSION=$(BUILD_VERSION) \
+	  --build-arg OMB_BUILD_COMMIT=$(BUILD_COMMIT) \
+	  --build-arg OMB_BUILD_TIME=$(shell date -u +%Y-%m-%dT%H:%M:%SZ) \
+	  $(ROOT)/control-plane

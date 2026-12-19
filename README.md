@@ -23,6 +23,18 @@ OMB Cluster page. A Gantt timeline page shows overlapping runs side by side.
 
 <p align="center"><img src="docs/images/connections.svg" alt="During a run: workers reach the target's seed brokers over Kafka; OMB's Prometheus scrapes the brokers' metrics port; the driver Job drives the workers over HTTP port 9080; you reach the UI and Grafana through load balancers for allowed addresses only; the control plane uses the Kafka admin API and reads from the cluster manager with GET only." width="100%"></p>
 
+**Which version is running** is at the foot of the UI's left-hand menu, and in
+`GET /api/meta` under `build`. Hover over it for the full commit and when the
+image was built. It reads:
+
+- `v0.1.0 · 689fbf7`: the release 0.1.0 (the `VERSION` file), built from commit `689fbf7`.
+- `v0.1.0+689fbf7`: commit `689fbf7`, built after 0.1.0 was released, or on a branch.
+- `v0.1.0+689fbf7.local` (`.dirty` with uncommitted changes): an image you built yourself with `make image`.
+- `dev build`: anything else, such as a plain `docker build`.
+
+A release is: change `VERSION` and merge to `main`. The publish workflow then also
+tags the image `:<version>`, once; a version already published is never replaced.
+
 ## Prerequisites
 
 - Terraform >= 1.5
@@ -54,6 +66,7 @@ make up CLOUD=gcp        # or aws, azure
 | `make allow-me` | Allow your current public IP to reach the UI (after changing networks) |
 | `make urls` / `make status` | Print the UI and Grafana addresses / show nodes, pods and services |
 | `make env` | Print the `export KUBECONFIG=...` line for your own shell |
+| `make image` | Build a control plane image of your own (not pushed). Its UI shows `<version>+<commit>.local` |
 | `make down` | Uninstall the chart, wait for load balancers to be released, then `terraform destroy` (asks for the cluster name first) |
 
 Every target takes `CLOUD=aws|azure|gcp` (default `gcp`) and uses the kubeconfig
