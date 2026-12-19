@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { NavLink, Link } from 'react-router-dom'
 import WorkerScalingBar from './WorkerScalingBar.jsx'
+import VersionLabel from './VersionLabel.jsx'
 import { useSettings } from '../context/SettingsContext.jsx'
 import useGrafanaUrl from '../hooks/useGrafanaUrl.js'
 import { buildGrafanaUrl } from '../lib/grafanaUtils.js'
@@ -74,6 +75,7 @@ export default function Layout({ children }) {
             Worker Pools
           </div>
           <WorkerScalingBar />
+          <VersionLabel />
         </div>
       </nav>
 

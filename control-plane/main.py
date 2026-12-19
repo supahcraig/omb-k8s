@@ -38,10 +38,12 @@ async def lifespan(app: FastAPI):
     logger.info("Shutting down.")
 
 
+from config import settings as _build_settings  # noqa: E402
+
 app = FastAPI(
     title="OMB Control Plane",
     description="Orchestrates OpenMessaging Benchmark runs on Kubernetes.",
-    version="0.1.0",
+    version=_build_settings.omb_build_version,  # what the image says it is; see GET /api/meta
     lifespan=lifespan,
 )
 
@@ -62,6 +64,7 @@ _routers_to_mount = [
     ("routers.grafana",   "/api/grafana",    ["grafana"]),
     ("routers.drivers",       "/api/drivers",       ["drivers"]),
     ("routers.worker_pools",  "/api/worker-pools",  ["worker-pools"]),
+    ("routers.meta",          "/api/meta",          ["meta"]),
 ]
 
 for module_path, prefix, tags in _routers_to_mount:

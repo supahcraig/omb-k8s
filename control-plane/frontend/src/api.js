@@ -32,6 +32,9 @@ export const getNetwork = () => request('GET', '/settings/network')
 // Tests the address as typed (not saved). Always resolves with { success, message, steps, ... }.
 export const testClusterManager = (address) => request('POST', '/settings/cluster-manager/test', { address })
 
+// What this install is. Today: { build: { version, commit, built } }, the image's own build.
+export const getMeta = () => request('GET', '/meta')
+
 // Targets — the clusters that can be benchmarked
 export const listTargets = () => request('GET', '/targets')
 export const createTarget = (body) => request('POST', '/targets', body)

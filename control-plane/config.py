@@ -18,5 +18,12 @@ class Settings(BaseSettings):
     # Comma-separated ranges the control-plane pods call from.
     omb_caller_cidrs: str = ""
 
+    # What this image is: built into it (Dockerfile, last stage), never set by the chart.
+    # A release ("0.1.0"), a commit after one ("0.1.0+689fbf7"), a build of your own
+    # ("0.1.0+689fbf7.local", ".dirty"), or "dev" for anything else.
+    omb_build_version: str = "dev"
+    omb_build_commit: str = ""
+    omb_build_time: str = ""   # UTC, ISO 8601
+
 
 settings = Settings()

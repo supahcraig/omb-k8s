@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - 'control-plane/**'
+      - 'VERSION'
+      - '.github/workflows/build-control-plane.yml'
   workflow_dispatch:
 
 env:
@@ -30,13 +32,49 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # Every build is tagged with its commit, and main also :latest, as before.
+      # A release is: change the VERSION file and merge to main. Its version tag
+      # is published once and never replaced; every other build says which
+      # commit it is, after that version (the image's own label, not a tag).
+      # Inputs come from env so tests can run this script outside Actions.
+      - name: Choose the tags and the version
+        id: tags
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/omb-control-plane
+          SHA: ${{ github.sha }}
+          REF: ${{ github.ref }}
+        run: |
+          version="$(tr -d '[:space:]' < VERSION)"
+          case "$version" in
+            ''|latest|dev|*+*) echo "::error::VERSION must be an exact version, such as 0.1.0"; exit 1 ;;
+          esac
+          tags="$IMAGE:$SHA"
+          label="$version+${SHA:0:7}"
+          if [ "$REF" = refs/heads/main ]; then
+            tags="$tags,$IMAGE:latest"
+            if docker buildx imagetools inspect "$IMAGE:$version" >/dev/null 2>&1; then
+              echo "::notice::$version is already published and is not replaced. Change the VERSION file to release this commit."
+            else
+              tags="$tags,$IMAGE:$version"
+              label="$version"
+            fi
+          fi
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+          echo "version=$label" >> "$GITHUB_OUTPUT"
+          echo "built=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+          echo "Tags: $tags"
+          echo "Version: $label"
+
       - name: Build and push control plane image
         uses: docker/build-push-action@v6
         with:
           context: ./control-plane
           push: true
-          tags: |
-            ghcr.io/${{ github.repository_owner }}/omb-control-plane:${{ github.sha }}
-            ${{ github.ref == 'refs/heads/main' && format('ghcr.io/{0}/omb-control-plane:latest', github.repository_owner) || '' }}
+          tags: ${{ steps.tags.outputs.tags }}
+          # The version, commit and build time the UI shows (Dockerfile, last stage).
+          build-args: |
+            OMB_BUILD_VERSION=${{ steps.tags.outputs.version }}
+            OMB_BUILD_COMMIT=${{ github.sha }}
+            OMB_BUILD_TIME=${{ steps.tags.outputs.built }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
