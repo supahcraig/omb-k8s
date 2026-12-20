@@ -204,6 +204,100 @@ async def test_timeout_is_reported_as_a_timeout(client, cluster_manager, our_net
     assert len(result["steps"]) == 3
 
 
+def lookup_failure(message="[Errno -2] Name or service not known", chained=True):
+    """The exception httpx raises when a name does not resolve, with the same chain.
+
+    Seen in the control plane's Linux image and on macOS: httpx.ConnectError,
+    caused by httpcore.ConnectError, caused by socket.gaierror.
+    """
+    import socket
+
+    import httpcore
+
+    if not chained:
+        return httpx.ConnectError(message)
+    try:
+        try:
+            try:
+                raise socket.gaierror(-2, message.split("] ", 1)[-1])
+            except socket.gaierror as gai:
+                raise httpcore.ConnectError(message) from gai
+        except httpcore.ConnectError as core:
+            raise httpx.ConnectError(message) from core
+    except httpx.ConnectError as exc:
+        return exc
+
+
+PRIVATE = "http://internal-a1b2c3-123456789.us-east-1.elb.amazonaws.com"
+NOT_WORKING_YET = "it may not be working yet"
+
+
+@pytest.mark.asyncio
+async def test_a_name_that_does_not_resolve_says_so(client, cluster_manager, our_network):
+    cluster_manager.fail = lookup_failure("[Errno 99] some wording no list knows")
+    assert isinstance(cluster_manager.fail.__cause__.__cause__, __import__("socket").gaierror)
+
+    result = await run_test(client, PRIVATE)
+
+    assert result["success"] is False
+    assert result["failure"] == "not-resolving"
+    host = "internal-a1b2c3-123456789.us-east-1.elb.amazonaws.com"
+    assert result["message"].startswith(f"{host} is not found yet.")
+    assert "takes a few minutes" in result["message"]
+    assert "two or three minutes" in result["message"]
+    assert "copied whole" in result["message"]
+    assert "refused" not in result["message"]
+    assert len(result["steps"]) == 3
+
+
+@pytest.mark.parametrize("message", [
+    "[Errno -2] Name or service not known",
+    "[Errno 8] nodename nor servname provided, or not known",
+    "[Errno -3] Temporary failure in name resolution",
+])
+@pytest.mark.asyncio
+async def test_a_lookup_failure_is_found_by_its_message_when_the_chain_is_missing(
+        client, cluster_manager, our_network, message):
+    cluster_manager.fail = lookup_failure(message, chained=False)
+    assert cluster_manager.fail.__cause__ is None and cluster_manager.fail.__context__ is None
+
+    result = await run_test(client, PRIVATE)
+
+    assert result["failure"] == "not-resolving"
+
+
+@pytest.mark.asyncio
+async def test_refused_says_a_new_address_may_not_be_working_yet(client, cluster_manager, our_network):
+    cluster_manager.fail = httpx.ConnectError("Connection refused")
+
+    message = (await run_test(client))["message"]
+
+    assert "refused" in message
+    assert message.endswith(
+        "If the address appeared in the cluster manager only minutes ago, it may not be working yet: "
+        "wait a few minutes and test again."
+    )
+
+
+@pytest.mark.parametrize("fail", [httpx.ConnectTimeout("timed out"), httpx.ReadTimeout("timed out")])
+@pytest.mark.asyncio
+async def test_a_timeout_says_a_new_address_may_not_be_working_yet(client, cluster_manager, our_network, fail):
+    cluster_manager.fail = fail
+
+    message = (await run_test(client))["message"]
+
+    assert "timed out" in message and NOT_WORKING_YET in message
+
+
+@pytest.mark.asyncio
+async def test_a_name_that_does_not_resolve_has_no_extra_line(client, cluster_manager, our_network):
+    cluster_manager.fail = lookup_failure()
+
+    message = (await run_test(client, PRIVATE))["message"]
+
+    assert NOT_WORKING_YET not in message
+
+
 @pytest.mark.asyncio
 async def test_on_gcp_the_last_step_is_the_region(client, cluster_manager, our_network):
     our_network(cloud="gcp", region="us-central1", vpc_id="x", cidrs="10.1.0.0/24,10.8.0.0/14")
