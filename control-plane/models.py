@@ -43,6 +43,12 @@ class Run(Base):
     # Why the target could not be refreshed from the cluster manager when this
     # run started; the run then used the target's stored addresses.
     launch_warning = Column(Text, nullable=True)
+    # Where the run's cluster and workers were when it started using its
+    # workers: JSON lists of zones, captured by services/run_zones.py. Null is
+    # unknown (nodes could not be read, the target has no zones, or the run
+    # predates these columns). Labels only.
+    target_zones = Column(Text, nullable=True)
+    worker_zones = Column(Text, nullable=True)
 
     metrics = relationship(
         "Metrics",

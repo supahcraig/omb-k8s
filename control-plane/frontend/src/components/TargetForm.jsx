@@ -410,7 +410,7 @@ export default function TargetForm({ initial, onSave, onTest, onCancel, onRefres
       {initial?.source && (
         <div className="text-muted text-small mt-16">
           Imported from the cluster manager (cluster {initial.source.cluster_name}).
-          {onRefresh && ' Refresh fetches its seed brokers, scrape targets and zone again and saves them straight away; other changes in this form are discarded.'}
+          {onRefresh && ' Refresh fetches its seed brokers, scrape targets and zones again and saves them straight away; other changes in this form are discarded.'}
         </div>
       )}
       {refreshResult && <div className="mt-8"><RefreshResult result={refreshResult} /></div>}

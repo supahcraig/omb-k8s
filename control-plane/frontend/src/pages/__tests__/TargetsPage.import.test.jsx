@@ -53,9 +53,9 @@ beforeEach(() => {
   api.getScrapeHealth.mockResolvedValue({ available: true, targets: {} })
   api.getSettings.mockResolvedValue({ cluster_manager_address: 'http://10.3.0.9' })
   api.listImportableClusters.mockResolvedValue([
-    { id: 'c1', name: 'perf-3az', state: 'running', running: true, zone: 'us-east-1a', imported_as: null },
-    { id: 'c2', name: 'idle', state: 'stopped', running: false, zone: null, imported_as: null },
-    { id: 'c3', name: 'old', state: 'running', running: true, zone: null, imported_as: { id: 2, name: 'perf-3az' } },
+    { id: 'c1', name: 'perf-3az', state: 'running', running: true, zones: ['us-east-1a', 'us-east-1b', 'us-east-1c'], imported_as: null },
+    { id: 'c2', name: 'idle', state: 'stopped', running: false, zones: [], imported_as: null },
+    { id: 'c3', name: 'old', state: 'running', running: true, zones: ['us-east-1a'], imported_as: { id: 2, name: 'perf-3az' } },
   ])
   api.getImportDraft.mockResolvedValue(DRAFT)
 })
@@ -83,6 +83,18 @@ describe('TargetsPage import from the cluster manager', () => {
     expect(within(stopped).getByText(/stopped/)).toBeTruthy()
     const done = screen.getByText('old', { selector: '[data-cluster-name]' }).closest('li')
     expect(within(done).getByText(/imported as perf-3az/i)).toBeTruthy()
+  })
+
+  it('shows every zone of each cluster', async () => {
+    renderPage()
+    await openImport()
+
+    const three = (await screen.findByText('perf-3az', { selector: '[data-cluster-name]' })).closest('li')
+    expect(within(three).getByText(/us-east-1a, us-east-1b, us-east-1c/)).toBeTruthy()
+    const one = screen.getByText('old', { selector: '[data-cluster-name]' }).closest('li')
+    expect(within(one).getByText(/running · us-east-1a/)).toBeTruthy()
+    const none = screen.getByText('idle', { selector: '[data-cluster-name]' }).closest('li')
+    expect(within(none).getByText('stopped')).toBeTruthy()
   })
 
   it('shows why the clusters could not be listed', async () => {

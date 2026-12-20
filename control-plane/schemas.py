@@ -2,7 +2,19 @@ from datetime import datetime
 from enum import Enum
 from typing import Any, Dict, List, Optional  # noqa: F401 — Any kept for SweepCreate.parameter_axes
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
+
+
+def zone_list(value):
+    """A run's stored zones (JSON text, or null for unknown) as a list or None."""
+    if value is None or isinstance(value, list):
+        return value
+    import json
+    try:
+        parsed = json.loads(value)
+    except (TypeError, ValueError):
+        return None
+    return parsed if isinstance(parsed, list) and parsed else None
 
 
 # ---------------------------------------------------------------------------
@@ -70,6 +82,8 @@ class RunListItem(BaseModel):
     sweep_name: Optional[str] = None
     target_id: Optional[int] = None
     target_name: Optional[str] = None  # snapshot from creation; None on runs that predate targets
+    target_zones: Optional[List[str]] = None  # see RunOut
+    worker_zones: Optional[List[str]] = None
     # Key summary metric fields for table display
     publish_rate_avg: Optional[float] = None
     publish_latency_avg: Optional[float] = None
@@ -81,6 +95,11 @@ class RunListItem(BaseModel):
     consume_rate_avg: Optional[float] = None
 
     model_config = {"from_attributes": True}
+
+    @field_validator("target_zones", "worker_zones", mode="before")
+    @classmethod
+    def _zones(cls, value):
+        return zone_list(value)
 
 
 class RunOut(BaseModel):
@@ -99,9 +118,17 @@ class RunOut(BaseModel):
     target_id: Optional[int] = None
     target_name: Optional[str] = None  # snapshot from creation; None on runs that predate targets
     launch_warning: Optional[str] = None  # the refresh from the cluster manager at launch did not happen
+    # Where the target and the workers were when the run started; None is unknown.
+    target_zones: Optional[List[str]] = None
+    worker_zones: Optional[List[str]] = None
     metrics: Optional[MetricsOut] = None
 
     model_config = {"from_attributes": True}
+
+    @field_validator("target_zones", "worker_zones", mode="before")
+    @classmethod
+    def _zones(cls, value):
+        return zone_list(value)
 
 
 # ---------------------------------------------------------------------------
@@ -278,7 +305,7 @@ class ImportableCluster(BaseModel):
     name: str
     state: str
     running: bool
-    zone: Optional[str] = None
+    zones: list[str] = []          # one, three, or none while it holds no machines
     imported_as: Optional[ImportedAs] = None  # the target already made from it
 
 

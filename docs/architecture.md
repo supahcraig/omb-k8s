@@ -175,6 +175,8 @@ POST /api/runs  (body carries target_id; see "Targets" below)
               │       │
               │       ├─ Read StatefulSet replica count
               │       ├─ Probe all workers POST /stop-all (fail fast if any stuck)
+              │       ├─ Mark the run running; start_capture(): record the
+              │       │     target's and the workers' zones in the background
               │       ├─ Create ConfigMap omb-run-{id} with driver.yaml + workload.yaml
               │       ├─ Parse messageSize from workload YAML
               │       ├─ Create k8s Job omb-run-{id}:
@@ -363,7 +365,7 @@ Tables:
 
 | Table | Purpose |
 |-------|---------|
-| `runs` | One row per benchmark run. Stores status, driver/workload YAML snapshots, sweep linkage, timestamps, error message, the target it ran against (`target_id`, `target_name`), and `launch_warning` (why an imported target was not refreshed when it started). |
+| `runs` | One row per benchmark run. Stores status, driver/workload YAML snapshots, sweep linkage, timestamps, error message, the target it ran against (`target_id`, `target_name`), `launch_warning` (why an imported target was not refreshed when it started), and `target_zones` / `worker_zones` (JSON lists captured when the run started; null is unknown). |
 | `metrics` | One row per completed run. Aggregated and per-percentile latency and throughput values. |
 | `prometheus_samples` | One row per 15-second poll interval per run. Stores aggregate and per-pod CPU/memory. |
 | `sweeps` | One row per parameter sweep. Stores axes, cooldown, status, timestamps, and its target (`target_id`, `target_name`). |
@@ -401,6 +403,33 @@ run and sweep says which one it used.
   cannot touch another's topics.
 - **Not built yet (do not assume):** zone-aware worker pools, per-target
   networking. `zones` is stored and shown only.
+
+### Run zones
+
+Each run records where its target and its workers were, as labels only
+(`services/run_zones.py`).
+
+- **When:** in `OmbRunner.start`, right after `_probe_workers` has passed and
+  the run is marked `running`. The pool is claimed and every worker has
+  answered, so its pods are known and running. `start_capture` runs the capture
+  as a background task, so the Job is created without waiting for it.
+- **Worker zones:** the pool's pods are `{statefulset_name}-0 .. -{replicas-1}`
+  (default and named pools alike; the default pool's replica count is read live
+  in `claim_pool`). Each pod's node gives its zone through
+  `services/node_zones.py`. The distinct zones are stored sorted; if pods or
+  nodes cannot be read, or any one worker's zone is unknown, nothing is stored.
+- **Target zones:** the run's own target row at that moment, after the refresh
+  at launch. Nothing is stored when the target is gone or has no zones.
+- **Never fails or delays a run:** reads are bounded by `CAPTURE_SECONDS`, each
+  side is captured independently, and every error is logged and swallowed.
+- **API:** `target_zones` and `worker_zones` (lists, or null for unknown) in
+  `RunOut`, `RunListItem` and `GET /api/runs/timeline`. The frontend derives the
+  summary line in `lib/runZones.js`; New Run's informational line uses
+  `crossZoneNote` and the selected pool's pods from `GET /api/cluster/pods`
+  (`poolWorkerZones` in `lib/clusterUtils.js`).
+- A sweep's runs each capture their own. A sweep refreshes its target only when
+  it is created, so later runs record the target's stored zones as they are
+  then.
 
 ### Link to the cluster manager
 
@@ -441,9 +470,15 @@ targets and to refresh them.
 ### Import and refresh from the cluster manager
 
 The cluster manager's API calls used: `GET /api/clusters` (each with `id`,
-`name`, `state`, `zone`) and `GET /api/clusters/{id}/connection`
+`name`, `state`, `zones`, and `zone` for older callers) and `GET /api/clusters/{id}/connection`
 (`seed_brokers` and `scrape_targets`, comma-separated strings that may be empty
 while a cluster starts). Its clusters use no TLS and no SASL.
+
+A cluster's zones come from `cluster_zones` in `services/cluster_manager.py`:
+the `zones` list (one entry, three, or none while the cluster holds no
+machines). A cluster manager from before multi-zone clusters sends no `zones`
+key, and then `zone` is used; when `zones` is present it always wins, since
+`zone` is null for a three-zone cluster.
 
 - **`targets.source`** is JSON (`kind` `"cluster-manager"`, `cluster_id`,
   `cluster_name`, `refreshed_at`) or null for a target made by hand. It is in
@@ -452,7 +487,7 @@ while a cluster starts). Its clusters use no TLS and no SASL.
   `imported_as` (the target whose `source.cluster_id` matches). 409 with no
   address, 502 when the cluster manager fails.
 - **`GET /api/targets/import/clusters/{id}/draft`** returns a `TargetIn`, not
-  saved: name from the cluster, `zones` from `zone`, self-hosted,
+  saved: name from the cluster, all of its zones, self-hosted,
   `bootstrap_servers` from `seed_brokers`, `scrape_targets` as a list, TLS and
   SASL off, `source` filled in. 409 for a cluster that is gone, not running, or
   has no seed brokers. The frontend opens `TargetForm` on it with a fresh `key`,
@@ -463,7 +498,7 @@ while a cluster starts). Its clusters use no TLS and no SASL.
   after), `notes` and the target. It writes nothing when the cluster is gone,
   not running, or has no brokers, or the cluster manager cannot be reached. It
   keeps the stored scrape targets when the cluster reports none, keeps the zones
-  when the cluster has no zone, and does not touch BYOC scrape YAML.
+  when the cluster reports none, and does not touch BYOC scrape YAML.
 - **At launch**, `refresh_for_launch` runs in `create_run` and `create_sweep`
   before anything is stored, for targets with a `source` only (others never
   call the cluster manager). It is bounded by `LAUNCH_REFRESH_SECONDS` and

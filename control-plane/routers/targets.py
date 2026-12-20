@@ -415,11 +415,11 @@ async def _refresh(db: AsyncSession, target: Target) -> dict:
             scrape_changed = True
 
     zones_before = json.loads(target.zones) if target.zones else []
-    zone = (cluster.get("zone") or "").strip()
-    if not zone:
-        notes.append("The cluster manager reports no zone for this cluster, so the zones were kept.")
-    elif zones_before != [zone]:
-        changes.append({"field": "zones", "before": zones_before, "after": [zone]})
+    zones = cluster_manager.cluster_zones(cluster)
+    if not zones:
+        notes.append("The cluster manager reports no zones for this cluster, so the stored zones were kept.")
+    elif zones_before != zones:
+        changes.append({"field": "zones", "before": zones_before, "after": zones})
 
     source["cluster_name"] = cluster.get("name") or source.get("cluster_name")
     source["refreshed_at"] = datetime.utcnow().isoformat()
@@ -427,8 +427,8 @@ async def _refresh(db: AsyncSession, target: Target) -> dict:
     if changes:
         target.cluster = json.dumps(stored_cluster)
         target.prometheus = json.dumps(stored_prometheus) if stored_prometheus else None
-        if zone:
-            target.zones = json.dumps([zone])
+        if zones:
+            target.zones = json.dumps(zones)
         target.updated_at = datetime.utcnow()
     await db.commit()
     await db.refresh(target)
@@ -525,7 +525,7 @@ async def list_importable_clusters(db: AsyncSession = Depends(get_db)):
             name=str(c.get("name") or cluster_id),
             state=state,
             running=state == "running",
-            zone=c.get("zone") or None,
+            zones=cluster_manager.cluster_zones(c),
             imported_as=imported.get(cluster_id),
         ))
     return out
@@ -543,11 +543,10 @@ async def draft_imported_target(cluster_id: str, db: AsyncSession = Depends(get_
         raise HTTPException(status_code=409, detail=str(exc))
 
     name = str(cluster.get("name") or cluster_id)
-    zone = (cluster.get("zone") or "").strip()
     # Its clusters use no TLS and no SASL.
     return TargetIn(
         name=name,
-        zones=[zone] if zone else [],
+        zones=cluster_manager.cluster_zones(cluster),
         cluster=ClusterConfig(mode="self-hosted", bootstrap_servers=",".join(connection["seed_brokers"])),
         prometheus=PrometheusConfig(mode="self-hosted", scrape_targets=connection["scrape_targets"]),
         source=TargetSource(
@@ -733,7 +732,7 @@ async def _probe_cluster(cluster: dict) -> dict:
 
 @router.post("/{target_id}/refresh", response_model=TargetRefreshOut)
 async def refresh_target(target_id: int, db: AsyncSession = Depends(get_db)):
-    """Fetch an imported target's brokers, scrape targets and zone from the cluster manager again."""
+    """Fetch an imported target's brokers, scrape targets and zones from the cluster manager again."""
     target = await get_target_or_404(db, target_id)
     if not target.source:
         raise HTTPException(status_code=422, detail="This target was not imported, so there is nothing to refresh it from.")

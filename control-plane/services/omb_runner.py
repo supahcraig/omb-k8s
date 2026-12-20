@@ -24,6 +24,7 @@ from config import settings
 from database import AsyncSessionLocal
 from models import Run, WorkerPool
 from services.k8s_client import load_incluster_once, run_sync
+from services.run_zones import capture_run_zones, start_capture
 from services.worker_pool_manager import build_workers_arg
 
 logger = logging.getLogger(__name__)
@@ -110,6 +111,11 @@ class OmbRunner:
                 )
             )
             await db.commit()
+
+        # The run's workers are known and answering: note which zones they and
+        # the run's target are in. A label only, in the background: it never
+        # fails or delays the run.
+        start_capture(run_id, pool, namespace, capture=capture_run_zones)
 
         # 1. Create ConfigMap
         # Prepend a per-run topicNamePrefix to the driver YAML so each run's

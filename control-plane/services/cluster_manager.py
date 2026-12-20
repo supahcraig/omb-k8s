@@ -109,8 +109,24 @@ def split_list(value: Any) -> list:
     return [part.strip() for part in str(value or "").split(",") if part.strip()]
 
 
+def cluster_zones(cluster: dict) -> list:
+    """The zones a cluster's machines are in: one, three, or none while it holds none.
+
+    The cluster manager sends them as `zones`. One from before multi-zone
+    clusters sends only `zone` (may be null), so fall back to that when the
+    `zones` key is missing altogether. A present `zones` always wins.
+    """
+    if "zones" in cluster:
+        zones = cluster.get("zones") or []
+        if not isinstance(zones, list):
+            return []
+        return [str(z).strip() for z in zones if z and str(z).strip()]
+    zone = str(cluster.get("zone") or "").strip()
+    return [zone] if zone else []
+
+
 async def list_clusters(base: str) -> list:
-    """The cluster manager's clusters. Each has id, name, state and zone (may be null)."""
+    """The cluster manager's clusters. Each has id, name, state and zones (see cluster_zones)."""
     clusters = await _get(base, "/api/clusters")
     if not isinstance(clusters, list) or not all(isinstance(c, dict) and "id" in c for c in clusters):
         raise ClusterManagerError(
