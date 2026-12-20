@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { listRuns } from '../api.js'
+import { ZoneTag } from '../components/RunZones.jsx'
+import { runZones } from '../lib/runZones.js'
 
 const BADGE_LABELS = { completed: '✓ completed', failed: '✗ failed' }
 function StatusBadge({ status }) {
@@ -17,6 +19,7 @@ const COLS = [
   { key: 'name',                   label: 'Name',             num: false },
   { key: 'sweep',                  label: 'Sweep',            num: false },
   { key: 'target_name',            label: 'Target',           num: false },
+  { key: 'zones',                  label: 'Zones',            num: false },
   { key: 'status',                 label: 'Status',           num: false },
   { key: 'started_at',             label: 'Started',          num: false },
   { key: 'publish_rate_avg',       label: 'Pub Rate (msg/s)', num: true  },
@@ -29,6 +32,10 @@ const COLS = [
 
 function sortValue(run, key) {
   if (key === 'sweep') return run.sweep_name ?? (run.sweep_id != null ? String(run.sweep_id) : null)
+  if (key === 'zones') {
+    const z = runZones(run.target_zones, run.worker_zones)
+    return z.kind === 'unknown' ? null : z.short
+  }
   return run[key] ?? null
 }
 
@@ -134,6 +141,7 @@ export default function RunsPage() {
                     )}
                   </td>
                   <td>{run.target_name || <span className="text-muted">—</span>}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}><ZoneTag run={run} /></td>
                   <td style={{ whiteSpace: 'nowrap' }}><StatusBadge status={run.status} /></td>
                   <td className="text-small text-muted" style={{ whiteSpace: 'nowrap' }}>
                     {run.started_at ? new Date(run.started_at.endsWith('Z') ? run.started_at : run.started_at + 'Z').toLocaleString() : '—'}

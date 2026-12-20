@@ -67,6 +67,22 @@ there, but only when the line still holds the target's old brokers; a value type
 by hand is kept, with a warning. A sweep refreshes once, when it is created,
 because all of its runs are created then.
 
+**A cluster's zones are `zones`, never `zone`.** The cluster manager sends a
+`zones` list (one, three, or none while it holds no machines); `zone` is null for
+a three-zone cluster and exists only for older callers. `cluster_zones` in
+`services/cluster_manager.py` is the one place that reads them, falling back to
+`zone` only when the `zones` key is missing (an older cluster manager). An empty
+list on refresh keeps the stored zones.
+
+**Run zones are labels, captured after the workers answer.** `target_zones` and
+`worker_zones` on `runs` are set by `services/run_zones.py`, started from
+`OmbRunner.start` once `_probe_workers` passes, as a background task bounded by
+`CAPTURE_SECONDS` that never raises. A run must never fail or wait for it. Worker
+zones are all of the pool's pods or nothing: one unknown worker zone stores null,
+because a partial set could claim "one zone" wrongly. Null shows as "unknown".
+The summary line is derived in the frontend (`lib/runZones.js`), not stored. Do
+not break metrics down by zone, and do not change where workers run here.
+
 **The control plane is told its own network; it does not discover it.**
 Terraform outputs (`region`, `vpc_id`, `caller_cidrs`) go through `make deploy`
 and `controlPlane.network.*` into `OMB_CLOUD`, `OMB_REGION`, `OMB_VPC_ID` and

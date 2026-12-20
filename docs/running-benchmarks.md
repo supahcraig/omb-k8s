@@ -165,11 +165,12 @@ across by hand.
 
 1. On the **Targets** page, click **Import from cluster manager**. If no
    Cluster manager address is set, it sends you to Settings instead.
-2. The cluster manager's clusters are listed. Only running ones can be chosen;
+2. The cluster manager's clusters are listed with their zones (one, or three
+   for a cluster spread over three zones). Only running ones can be chosen;
    the rest are shown with their state. A cluster that is already a target says
    which one.
 3. Choosing one opens the target form filled in, **not saved**: the name from
-   the cluster, its zone, its seed brokers and scrape targets, TLS and SASL off
+   the cluster, all of its zones, its seed brokers and scrape targets, TLS and SASL off
    (its clusters use neither). Review it, click **Test connection** if you like,
    then **Save**.
 
@@ -178,11 +179,11 @@ An imported target shows where it came from and when it was last refreshed.
 **Refresh.** A cluster manager cluster's broker pods get new addresses each time
 it is brought up. **Refresh** (on the target's row, or **Refresh from cluster
 manager** in its form) fetches the cluster again and replaces only the seed
-brokers, the scrape targets and the zone, then says what changed. The name, TLS,
+brokers, the scrape targets and the zones, then says what changed. The name, TLS,
 SASL and anything else you edited are kept. Refresh changes nothing, and says
 why, when the cluster is gone, is not running, or has no brokers yet. It also
 keeps the stored scrape targets if the cluster reports none, keeps your zones if
-the cluster has no zone, and leaves BYOC scrape YAML alone. Refresh from the form
+the cluster reports none (it has none while it holds no machines), and leaves BYOC scrape YAML alone. Refresh from the form
 saves straight away and reloads the form, so other unsaved changes there are
 lost.
 
@@ -373,6 +374,29 @@ Click **Launch**. The page navigates immediately to the **Run Detail** page.
 The live log panel streams OMB output in real time. Final aggregated metrics
 (p50/p99/p999 latency, throughput, total messages) appear below the charts when
 the run completes.
+
+### Where the workers and the cluster were
+
+Every run records two lists when it starts using its workers: the zones of its
+worker pods, and its target's zones (after the refresh at launch). The run page
+shows both, with one line summing them up:
+
+| Line | Meaning |
+|------|---------|
+| Workers and cluster in the same zone | One-zone cluster, all workers in that zone |
+| Workers in one of the cluster's 3 zones | Three-zone cluster, all workers in one of its zones |
+| Workers in a zone the cluster is not in | Every byte crosses zones |
+| Workers spread over N zones | Some workers' traffic crosses zones |
+| Zones unknown | Nodes could not be read, the target has no zones, or the run is from before this was recorded |
+
+The runs list, the sweep page and the timeline show a short form of the same
+line (hover for the full one). It is a label only: nothing about the run
+changes, and no metric is broken down by zone. Before you launch, New Run shows
+one informational line when the selected pool's workers are spread over several
+zones or are in a zone the cluster is not in; it does not stop the run.
+
+To benchmark a three-zone cluster from workers in a single zone, set
+`worker_zone` at install time to one of the cluster's zones.
 
 ---
 

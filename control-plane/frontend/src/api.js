@@ -45,7 +45,7 @@ export const getScrapeHealth = () => request('GET', '/targets/scrape-health')
 export const testTargetConnection = (id) => request('POST', `/targets/${id}/test-connection`)
 // Unsaved form settings: body is { cluster, target_id }, target_id null for a new target.
 export const testClusterConnection = (body) => request('POST', '/targets/test-connection', body)
-// Import from the cluster manager. Each cluster: { id, name, state, running, zone, imported_as }.
+// Import from the cluster manager. Each cluster: { id, name, state, running, zones, imported_as }.
 export const listImportableClusters = () => request('GET', '/targets/import/clusters')
 // An unsaved target filled in from one cluster, including its source.
 export const getImportDraft = (clusterId) => request('GET', `/targets/import/clusters/${encodeURIComponent(clusterId)}/draft`)

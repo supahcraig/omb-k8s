@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { listRuns, createRun, getRun, createSweep, getSweepRuns } from '../api.js'
+import { listRuns, createRun, getRun, createSweep, getSweepRuns, listPods } from '../api.js'
 import { useWorker } from '../context/WorkerContext.jsx'
 import { useSettings } from '../context/SettingsContext.jsx'
 import DriverForm from '../components/DriverForm.jsx'
 import WorkloadForm, { parseWorkloadYaml } from '../components/WorkloadForm.jsx'
 import LibraryDrawer from '../components/LibraryDrawer.jsx'
 import { pickDefaultTargetId, readLastTargetId, rememberTargetId } from '../lib/targetUtils.js'
+import { poolWorkerZones } from '../lib/clusterUtils.js'
+import { crossZoneNote } from '../lib/runZones.js'
 
 const SWEEP_STORAGE_KEY = 'omb_last_sweep'
 
@@ -221,6 +223,21 @@ export default function NewRunPage() {
   }, [targets])
   const target = targets?.find(t => t.id === targetId) || null
 
+  // The selected pool's workers' current zones, for one informational line.
+  // It never blocks a run; when pods cannot be read there is simply no line.
+  const [pods, setPods] = useState([])
+  useEffect(() => {
+    if (!poolId) return
+    let live = true
+    Promise.resolve()
+      .then(() => listPods())
+      .then(d => { if (live) setPods(d?.pods || []) })
+      .catch(() => { if (live) setPods([]) })
+    return () => { live = false }
+  }, [poolId])
+  const selectedPool = pools.find(p => p.id === poolId) || null
+  const zoneNote = crossZoneNote(target?.zones, poolWorkerZones(pods, selectedPool))
+
   const initialDriverContent = fromDriverLibrary
     ? location.state.driverContent
     : fromWorkloadLibrary ? ''
@@ -405,6 +422,7 @@ export default function NewRunPage() {
             </div>
           )}
           {notReady && <div className="alert alert-warning mb-16">{blockMessage}</div>}
+          {!notReady && zoneNote && <div className="alert alert-info mb-16">{zoneNote}</div>}
           {/* Pool selector */}
           <div className="form-group mb-16" style={{ width: 'fit-content' }}>
             <label className="form-label">Worker Pool <span style={{ color: '#ef4444' }}>*</span></label>

@@ -4,6 +4,7 @@ import { getSweep, getSweepRuns, cancelSweep, getSweepVisualizationData } from '
 import useGrafanaUrl from '../hooks/useGrafanaUrl.js'
 import { buildSweepGrafanaUrl } from '../lib/grafanaUtils.js'
 import TargetBadge from '../components/TargetBadge.jsx'
+import { ZoneTag } from '../components/RunZones.jsx'
 import { parseWorkloadYaml } from '../components/WorkloadForm.jsx'
 import SweepPercentileCurves from '../components/SweepPercentileCurves.jsx'
 import SweepHeatmap from '../components/SweepHeatmap.jsx'
@@ -413,6 +414,7 @@ export default function SweepDetailPage() {
                           prevRun={prevRunByRunId[run.id]}
                           cooldownSeconds={sweep.cooldown_seconds ?? 0}
                         />
+                        <ZoneTag run={run} />
                       </td>
                       {paramKeys.map(k => (
                         <td key={k} style={{ maxWidth: 100, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>

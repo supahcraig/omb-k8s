@@ -17,7 +17,7 @@ from config import settings
 from database import AsyncSessionLocal, get_db
 from models import Metrics, Run, Sweep, Target, WorkerPool
 from routers.targets import refresh_for_launch, resolve_target_for_new_run, target_cluster, target_prometheus
-from schemas import RunListItem, RunOut, RunStatus
+from schemas import RunListItem, RunOut, RunStatus, zone_list
 from services.k8s_resources import read_worker_resources
 from services.kafka_conn import kafka_client_kwargs
 from services.omb_runner import runner
@@ -73,6 +73,8 @@ async def list_runs(db: AsyncSession = Depends(get_db)):
                 sweep_name=sweep_name,
                 target_id=run.target_id,
                 target_name=run.target_name,
+                target_zones=run.target_zones,
+                worker_zones=run.worker_zones,
                 publish_rate_avg=m.publish_rate_avg if m else None,
                 publish_latency_avg=m.publish_latency_avg if m else None,
                 publish_latency_p99=m.publish_latency_p99 if m else None,
@@ -157,6 +159,8 @@ async def get_timeline(db: AsyncSession = Depends(get_db)):
             "worker_pool_id": r.worker_pool_id,
             "target_id": r.target_id,
             "target_name": r.target_name,
+            "target_zones": zone_list(r.target_zones),
+            "worker_zones": zone_list(r.worker_zones),
         }
         for r in runs
     ]

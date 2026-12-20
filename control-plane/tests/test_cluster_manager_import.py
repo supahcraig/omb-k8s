@@ -473,6 +473,120 @@ async def test_a_sweep_starts_normally_when_the_refresh_fails(client, stand_in, 
         assert full["launch_warning"]
 
 
+# --- zones: one or three, and older cluster managers ---------------------------
+#
+# The cluster manager now sends `zones` (one entry, three, or none while the
+# cluster holds no machines) and keeps `zone` for older callers: the zone of a
+# one-zone cluster, null for a three-zone one. RUNNING above has no `zones` key,
+# as an older cluster manager answers.
+
+ONE_ZONE = dict(RUNNING, zones=["us-east-1a"], zone="us-east-1a")
+THREE_ZONES = dict(RUNNING, zones=["us-east-1a", "us-east-1b", "us-east-1c"], zone=None)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("cluster, zones", [
+    (ONE_ZONE, ["us-east-1a"]),
+    (THREE_ZONES, ["us-east-1a", "us-east-1b", "us-east-1c"]),
+    (RUNNING, ["us-east-1a"]),                      # no `zones` key: falls back to `zone`
+    (dict(RUNNING, zone=None), []),                 # older, and no zone either
+    (dict(RUNNING, zones=[], zone=None), []),       # holds no machines
+])
+async def test_listing_shows_every_zone(client, stand_in, linked, cluster, zones):
+    stand_in.responses["/api/clusters"] = [cluster]
+
+    listed = (await client.get("/api/targets/import/clusters")).json()
+
+    assert listed[0]["zones"] == zones
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("cluster, zones", [
+    (ONE_ZONE, ["us-east-1a"]),
+    (THREE_ZONES, ["us-east-1a", "us-east-1b", "us-east-1c"]),
+    (RUNNING, ["us-east-1a"]),
+])
+async def test_draft_takes_every_zone(client, stand_in, linked, cluster, zones):
+    stand_in.responses["/api/clusters"] = [cluster]
+
+    draft = (await client.get("/api/targets/import/clusters/c1/draft")).json()
+
+    assert draft["zones"] == zones
+
+
+@pytest.mark.asyncio
+async def test_draft_ignores_zone_when_zones_is_present(client, stand_in, linked):
+    # A cluster manager that sends both trusts `zones`, even if `zone` disagrees.
+    stand_in.responses["/api/clusters"] = [dict(RUNNING, zones=["us-east-1b"], zone="us-east-1a")]
+
+    draft = (await client.get("/api/targets/import/clusters/c1/draft")).json()
+
+    assert draft["zones"] == ["us-east-1b"]
+
+
+@pytest.mark.asyncio
+async def test_importing_a_three_zone_cluster_gives_a_target_with_three_zones(client, stand_in, linked):
+    stand_in.responses["/api/clusters"] = [THREE_ZONES]
+
+    target = await import_target(client)
+
+    assert target["zones"] == ["us-east-1a", "us-east-1b", "us-east-1c"]
+
+
+@pytest.mark.asyncio
+async def test_refresh_moves_a_one_zone_target_to_three_zones(client, stand_in, linked):
+    stand_in.responses["/api/clusters"] = [ONE_ZONE]
+    target = await import_target(client)
+    stand_in.responses["/api/clusters"] = [THREE_ZONES]
+
+    result = (await client.post(f"/api/targets/{target['id']}/refresh")).json()
+
+    assert result["refreshed"] is True
+    assert result["changes"] == [{
+        "field": "zones", "before": ["us-east-1a"], "after": ["us-east-1a", "us-east-1b", "us-east-1c"],
+    }]
+    after = (await client.get(f"/api/targets/{target['id']}")).json()
+    assert after["zones"] == ["us-east-1a", "us-east-1b", "us-east-1c"]
+
+
+@pytest.mark.asyncio
+async def test_refresh_of_a_three_zone_target_with_the_same_zones_changes_nothing(client, stand_in, linked):
+    stand_in.responses["/api/clusters"] = [THREE_ZONES]
+    target = await import_target(client)
+
+    result = (await client.post(f"/api/targets/{target['id']}/refresh")).json()
+
+    assert result["changes"] == []
+    assert result["notes"] == []
+
+
+@pytest.mark.asyncio
+async def test_refresh_from_an_older_cluster_manager_falls_back_to_zone(client, stand_in, linked):
+    stand_in.responses["/api/clusters"] = [THREE_ZONES]
+    target = await import_target(client)
+    stand_in.responses["/api/clusters"] = [dict(RUNNING, zone="us-east-1b")]   # no `zones` key
+
+    result = (await client.post(f"/api/targets/{target['id']}/refresh")).json()
+
+    assert {c["field"] for c in result["changes"]} == {"zones"}
+    assert (await client.get(f"/api/targets/{target['id']}")).json()["zones"] == ["us-east-1b"]
+
+
+@pytest.mark.asyncio
+async def test_refresh_with_an_empty_zone_list_keeps_stored_zones_and_says_why(client, stand_in, linked):
+    stand_in.responses["/api/clusters"] = [THREE_ZONES]
+    target = await import_target(client)
+    stand_in.responses["/api/clusters"] = [dict(RUNNING, zones=[], zone=None)]
+
+    result = (await client.post(f"/api/targets/{target['id']}/refresh")).json()
+
+    assert result["changes"] == []
+    assert any("no zones" in note for note in result["notes"])
+    assert (await client.get(f"/api/targets/{target['id']}")).json()["zones"] == [
+        "us-east-1a", "us-east-1b", "us-east-1c",
+    ]
+
+
 # --- database startup ----------------------------------------------------------
 
 

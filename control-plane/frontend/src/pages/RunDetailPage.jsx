@@ -9,6 +9,7 @@ import useGrafanaUrl from '../hooks/useGrafanaUrl.js'
 import { buildRunGrafanaUrl } from '../lib/grafanaUtils.js'
 import TargetBadge from '../components/TargetBadge.jsx'
 import LaunchWarning from '../components/LaunchWarning.jsx'
+import RunZones from '../components/RunZones.jsx'
 
 const STATUS_LABELS = {
   initializing: '⏳ initializing',
@@ -608,6 +609,9 @@ export default function RunDetailPage() {
 
       {/* The imported target could not be refreshed when this run started. */}
       <div className="mt-8"><LaunchWarning warning={run.launch_warning} /></div>
+
+      {/* Where its workers and its cluster were when it started. */}
+      <RunZones run={run} />
 
       {/* Error banner */}
       {run.status === 'failed' && run.error_message && (

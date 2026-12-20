@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { getTimelineRuns } from '../api.js'
+import { runZones } from '../lib/runZones.js'
 
 function parseTs(ts) {
   if (!ts) return null
@@ -154,9 +155,9 @@ function GanttChart({ runs, nowMs, viewStart, viewEnd, onViewChange }) {
                 }}
               >
                 <span style={{ fontSize: 12, color: '#cbd5e1', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
-                  title={`${run.name || `Run #${run.id}`} — target: ${run.target_name || '—'}`}>
+                  title={`${run.name || `Run #${run.id}`} — target: ${run.target_name || '—'} — ${runZones(run.target_zones, run.worker_zones).summary}`}>
                   {run.name || `Run #${run.id}`}
-                  <span style={{ color: 'var(--color-text-muted)', marginLeft: 6 }}>· {run.target_name || '—'}</span>
+                  <span style={{ color: 'var(--color-text-muted)', marginLeft: 6 }}>· {run.target_name || '—'} · {runZones(run.target_zones, run.worker_zones).short}</span>
                 </span>
               </div>
             )

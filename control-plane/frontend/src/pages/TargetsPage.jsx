@@ -84,7 +84,7 @@ function ImportPanel({ state, onChoose, onClose, choosing }) {
               <li key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '6px 0', opacity: c.running ? 1 : 0.6 }}>
                 <span data-cluster-name="" style={{ fontWeight: 600, minWidth: 160 }}>{c.name}</span>
                 <span className="text-small text-muted" style={{ flex: 1 }}>
-                  {c.state}{c.zone ? ` · ${c.zone}` : ''}
+                  {c.state}{c.zones?.length ? ` · ${c.zones.join(', ')}` : ''}
                   {c.imported_as && ` · imported as ${c.imported_as.name}`}
                 </span>
                 <button type="button" className="btn btn-secondary btn-sm" aria-label={`Import ${c.name}`}
@@ -358,7 +358,7 @@ export default function TargetsPage() {
                     {target.source && (
                       <>
                         <button type="button" className="btn btn-secondary btn-sm" aria-label={`Refresh ${target.name}`}
-                          title="Fetch this cluster's seed brokers, scrape targets and zone from the cluster manager again"
+                          title="Fetch this cluster's seed brokers, scrape targets and zones from the cluster manager again"
                           onClick={() => handleRowRefresh(target)} disabled={refreshing === target.id}>
                           {refreshing === target.id ? 'Refreshing…' : 'Refresh'}
                         </button>{' '}
