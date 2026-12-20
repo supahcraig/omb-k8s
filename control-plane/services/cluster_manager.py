@@ -5,6 +5,7 @@ this module only ever sends GET. `_get` is the single place a request is made;
 do not add another verb here or call the cluster manager from anywhere else.
 """
 import logging
+import socket
 from typing import Any, Optional
 from urllib.parse import quote, urlsplit
 
@@ -24,7 +25,10 @@ WHERE_TO_FIND_IT = "the cluster manager, Settings, API callers"
 
 
 class ClusterManagerError(Exception):
-    """A call to the cluster manager failed. `kind` is refused, timeout or not-cluster-manager."""
+    """A call to the cluster manager failed.
+
+    `kind` is not-resolving, refused, timeout or not-cluster-manager.
+    """
 
     def __init__(self, kind: str, message: str):
         super().__init__(message)
@@ -66,6 +70,48 @@ def our_network() -> dict:
     }
 
 
+# A private address on AWS is an internal load balancer's name, which takes a few
+# minutes to resolve after the cluster manager first shows it.
+MAY_NOT_BE_WORKING_YET = (
+    "If the address appeared in the cluster manager only minutes ago, it may not be working yet: "
+    "wait a few minutes and test again."
+)
+
+# What a failed lookup says when its socket.gaierror is not in the chain:
+# glibc (the control plane's image), macOS, and glibc's temporary failure.
+_LOOKUP_FAILURE_WORDS = (
+    "name or service not known",
+    "nodename nor servname",
+    "temporary failure in name resolution",
+)
+
+
+def _is_lookup_failure(exc: BaseException) -> bool:
+    """True when the name in the address did not resolve.
+
+    httpx raises ConnectError caused by httpcore.ConnectError caused by
+    socket.gaierror; match the message too in case the chain is lost.
+    """
+    seen = set()
+    current: Optional[BaseException] = exc
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        if isinstance(current, socket.gaierror):
+            return True
+        current = current.__cause__ or current.__context__
+    text = str(exc).lower()
+    return any(words in text for words in _LOOKUP_FAILURE_WORDS)
+
+
+def _not_resolving(base: str) -> str:
+    host = urlsplit(base).hostname or base
+    return (
+        f"{host} is not found yet. A cluster manager's private address takes a few minutes to start "
+        "working after it first appears there. Wait two or three minutes and test again. "
+        "If it is still not found after ten minutes, check that the address was copied whole."
+    )
+
+
 async def _get(base: str, path: str) -> Any:
     """GET {base}{path} and return the parsed JSON. The only request this module makes."""
     url = f"{base}{path}"
@@ -73,11 +119,18 @@ async def _get(base: str, path: str) -> Any:
         async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS, transport=_transport) as client:
             resp = await client.get(url)
     except httpx.TimeoutException:
-        raise ClusterManagerError("timeout", f"{base} timed out after {TIMEOUT_SECONDS:g} seconds.")
+        raise ClusterManagerError(
+            "timeout", f"{base} timed out after {TIMEOUT_SECONDS:g} seconds. {MAY_NOT_BE_WORKING_YET}"
+        )
     except httpx.ConnectError as exc:
-        raise ClusterManagerError("refused", f"The connection to {base} was refused or could not be made ({exc}).")
+        if _is_lookup_failure(exc):
+            raise ClusterManagerError("not-resolving", _not_resolving(base))
+        raise ClusterManagerError(
+            "refused",
+            f"The connection to {base} was refused or could not be made ({exc}). {MAY_NOT_BE_WORKING_YET}",
+        )
     except httpx.HTTPError as exc:
-        raise ClusterManagerError("refused", f"The request to {base} failed ({exc}).")
+        raise ClusterManagerError("refused", f"The request to {base} failed ({exc}). {MAY_NOT_BE_WORKING_YET}")
 
     if resp.status_code != 200:
         raise ClusterManagerError(

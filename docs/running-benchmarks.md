@@ -138,8 +138,15 @@ only when the cloud and VPC ID match exactly. If they differ it shows both and
 says so, which is not an error: a peered network is legitimate, and the two tools
 may write the same VPC's ID differently.
 
-When Test fails it says what failed (the connection was refused, it timed out, or
-something answered that is not a cluster manager) and then what to do, in order:
+When Test fails it says what failed (the address's name is not found yet, the
+connection was refused, it timed out, or something answered that is not a cluster
+manager) and then what to do, in order.
+
+On AWS the private address is a load balancer name, and for the first few minutes
+after the cluster manager shows it, that name is not found. Test says so: wait
+two or three minutes and test again. If it is still not found after ten minutes,
+check that the whole address was copied. Nothing about ranges or networks needs
+changing for this. What to do, in order:
 
 1. Check the address is the private one shown in the cluster manager, Settings,
    API callers.

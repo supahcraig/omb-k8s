@@ -373,7 +373,7 @@ class ClusterManagerNetwork(BaseModel):
 class ClusterManagerTestOut(BaseModel):
     success: bool
     address: str
-    # refused, timeout, not-cluster-manager, no-address or bad-address.
+    # not-resolving, refused, timeout, not-cluster-manager, no-address or bad-address.
     failure: Optional[str] = None
     message: str
     theirs: Optional[ClusterManagerNetwork] = None

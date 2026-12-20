@@ -461,8 +461,14 @@ targets and to refresh them.
   slashes, refuses anything that is not http or https).
 - **Test** is `POST /api/settings/cluster-manager/test`. It calls `/api/meta`
   with a 5 second timeout and always answers 200 with `success`, `failure`
-  (`refused`, `timeout`, `not-cluster-manager`, `no-address`, `bad-address`),
-  `message`, `theirs`, `ours`, `same_network` and ordered `steps`.
+  (`not-resolving`, `refused`, `timeout`, `not-cluster-manager`, `no-address`,
+  `bad-address`), `message`, `theirs`, `ours`, `same_network` and ordered `steps`.
+  `not-resolving` is a `ConnectError` whose chain holds a `socket.gaierror` (or,
+  failing that, whose message is a known lookup failure): on AWS the private
+  address is an internal load balancer name that takes a few minutes to resolve
+  after the cluster manager first shows it, so the message says to wait rather
+  than to look for a range problem. `refused` and `timeout` add one line saying a
+  newly shown address may not be working yet.
   `same_network` is true only when cloud and VPC ID match exactly, and null when
   this install's own network is unknown. A different network is reported as
   information, not as a failure.
